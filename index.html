@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
   <link rel="stylesheet" href="./site/app.css?v=2">
   <link rel="stylesheet" href="/private/project-shell.css?v=3">
-  <script type="module" src="./site/app.js?v=2"></script>
+  <script type="module" src="./site/app.js?v=3"></script>
 </head>
 <body class="private-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -376,12 +376,12 @@
           </label>
           <div class="field-row two-col">
             <label class="field-label">
-              <span>身高 (cm)</span>
-              <input type="number" id="measureHeight" class="text-input" min="30" max="200" step="0.1" placeholder="如 98.5">
+              <span>身高 (cm，可留空)</span>
+              <input type="number" id="measureHeight" class="text-input" min="30" max="200" step="0.1" inputmode="decimal" placeholder="如 98.5">
             </label>
             <label class="field-label">
-              <span>体重 (kg)</span>
-              <input type="number" id="measureWeight" class="text-input" min="1" max="100" step="0.1" placeholder="如 15.0">
+              <span>体重 (kg，可留空)</span>
+              <input type="number" id="measureWeight" class="text-input" min="1" max="100" step="0.01" inputmode="decimal" placeholder="如 15.25">
             </label>
           </div>
           <label class="field-label">

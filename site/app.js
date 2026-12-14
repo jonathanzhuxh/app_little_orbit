@@ -4,7 +4,7 @@ import { accessPath } from '/private/routes.js?v=14';
 import { verifyContentKey } from '/private/vault.js?v=4';
 import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1';
 import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
-import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=1';
+import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
@@ -622,25 +622,27 @@ function renderOverview() {
     overviewTaskList.innerHTML = topTasks.map(({ task, meta }) => renderTaskCardHtml(task, meta, true)).join('');
   }
 
-  // Health snapshot
+  // Health snapshot (resolve latest height and latest weight independently so partial records stay intact)
   const sortedM = [...state.measurements].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const latestM = sortedM[0] || null;
-  const latestMonths = latestM ? ageInMonths(p.birthday, latestM.date) : null;
-  const hPct = latestM?.heightCm ? describePercentile('height', latestMonths, latestM.heightCm) : '待测量';
-  const wPct = latestM?.weightKg ? describePercentile('weight', latestMonths, latestM.weightKg) : '待测量';
+  const latestHeightM = sortedM.find((m) => m.heightCm != null) || null;
+  const latestWeightM = sortedM.find((m) => m.weightKg != null) || null;
+  const hMonths = latestHeightM ? ageInMonths(p.birthday, latestHeightM.date) : null;
+  const wMonths = latestWeightM ? ageInMonths(p.birthday, latestWeightM.date) : null;
+  const hPct = latestHeightM ? describePercentile('height', hMonths, latestHeightM.heightCm) : '待测量';
+  const wPct = latestWeightM ? describePercentile('weight', wMonths, latestWeightM.weightKg) : '待测量';
   const sortedMed = [...state.medicalRecords].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const latestMed = sortedMed[0] || null;
 
   document.getElementById('overviewHealthBody').innerHTML = `
     <div class="health-snapshot-grid">
       <div class="stat-tile">
-        <div class="stat-tile-label">最近身高${latestM ? `（${escapeHtml(latestM.date)}）` : ''}</div>
-        <div class="stat-tile-value">${latestM?.heightCm != null ? `${escapeHtml(latestM.heightCm)} cm` : '—'}</div>
+        <div class="stat-tile-label">最近身高${latestHeightM ? `（${escapeHtml(latestHeightM.date)}）` : ''}</div>
+        <div class="stat-tile-value">${latestHeightM ? `${escapeHtml(latestHeightM.heightCm)} cm` : '—'}</div>
         <div class="stat-tile-sub">${escapeHtml(hPct)}</div>
       </div>
       <div class="stat-tile">
-        <div class="stat-tile-label">最近体重${latestM ? `（${escapeHtml(latestM.date)}）` : ''}</div>
-        <div class="stat-tile-value">${latestM?.weightKg != null ? `${escapeHtml(latestM.weightKg)} kg` : '—'}</div>
+        <div class="stat-tile-label">最近体重${latestWeightM ? `（${escapeHtml(latestWeightM.date)}）` : ''}</div>
+        <div class="stat-tile-value">${latestWeightM ? `${escapeHtml(latestWeightM.weightKg)} kg` : '—'}</div>
         <div class="stat-tile-sub">${escapeHtml(wPct)}</div>
       </div>
     </div>
@@ -802,16 +804,17 @@ function renderHealthView() {
   });
 
   const sortedDesc = [...state.measurements].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const latest = sortedDesc[0];
+  const isWeight = chartMetric === 'weight';
+  const latestForMetric = sortedDesc.find((m) => (isWeight ? m.weightKg != null : m.heightCm != null)) || null;
   const chartSummary = document.getElementById('chartSummaryText');
-  if (latest) {
-    const months = ageInMonths(p.birthday, latest.date);
-    const val = chartMetric === 'weight' ? latest.weightKg : latest.heightCm;
-    const unit = chartMetric === 'weight' ? 'kg' : 'cm';
-    const pct = val != null ? describePercentile(chartMetric, months, val) : '该日无此项测量';
-    chartSummary.textContent = `最新记录（${latest.date} · ${formatAgeLabel(p.birthday, latest.date)}）：${val != null ? `${val} ${unit}` : '—'} · ${pct}`;
+  if (latestForMetric) {
+    const months = ageInMonths(p.birthday, latestForMetric.date);
+    const val = isWeight ? latestForMetric.weightKg : latestForMetric.heightCm;
+    const unit = isWeight ? 'kg' : 'cm';
+    const pct = describePercentile(chartMetric, months, val);
+    chartSummary.textContent = `最新${isWeight ? '体重' : '身高'}（${latestForMetric.date} · ${formatAgeLabel(p.birthday, latestForMetric.date)}）：${val} ${unit} · ${pct}`;
   } else {
-    chartSummary.textContent = '暂无体格记录，点击「+ 记录身高体重」开始绘制曲线';
+    chartSummary.textContent = `暂无${isWeight ? '体重' : '身高'}记录，点击「+ 记录身高体重」开始绘制曲线`;
   }
 
   // Measurements table
@@ -1315,8 +1318,10 @@ function bindEvents() {
     const date = document.getElementById('measureDate').value.trim();
     const hRaw = document.getElementById('measureHeight').value.trim();
     const wRaw = document.getElementById('measureWeight').value.trim();
-    const heightCm = hRaw ? Number(hRaw) : null;
-    const weightKg = wRaw ? Number(wRaw) : null;
+    const hParsed = hRaw ? Number(hRaw) : null;
+    const wParsed = wRaw ? Number(wRaw) : null;
+    const heightCm = hParsed != null && Number.isFinite(hParsed) && hParsed > 0 ? Math.round(hParsed * 10) / 10 : null;
+    const weightKg = wParsed != null && Number.isFinite(wParsed) && wParsed > 0 ? Math.round(wParsed * 100) / 100 : null;
     if (!date || (heightCm == null && weightKg == null)) {
       showToast('请至少填写身高或体重中的一项', 'error');
       return;
@@ -1324,8 +1329,8 @@ function bindEvents() {
     const record = {
       id: editId || nextId('m', state.measurements),
       date,
-      heightCm: Number.isFinite(heightCm) ? heightCm : null,
-      weightKg: Number.isFinite(weightKg) ? weightKg : null,
+      heightCm,
+      weightKg,
       note: document.getElementById('measureNote').value.trim(),
     };
     if (editId) {

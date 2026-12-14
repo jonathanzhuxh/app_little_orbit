@@ -93,9 +93,12 @@ export function renderGrowthChartSvg({ metric = 'height', birthday = '', measure
   const points = measurements
     .map((row) => {
       const m = ageInMonths(birthday, row.date);
-      const v = isWeight ? Number(row.weightKg) : Number(row.heightCm);
-      if (m == null || !Number.isFinite(v) || v <= 0) return null;
-      return { m, v, date: row.date, note: row.note || '' };
+      const raw = isWeight ? row.weightKg : row.heightCm;
+      if (m == null || raw == null || raw === '') return null;
+      const v = Number(raw);
+      if (!Number.isFinite(v) || v <= 0) return null;
+      const displayVal = isWeight ? Number(v.toFixed(2)) : Number(v.toFixed(1));
+      return { m, v: displayVal, date: row.date, note: row.note || '' };
     })
     .filter(Boolean)
     .sort((a, b) => a.m - b.m);
