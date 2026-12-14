@@ -26,7 +26,7 @@ export const VACCINE_STANDARDS = [
     evaluate(records) {
       const n = records.length;
       if (n >= 1) return { status: 'done', progress: `${n}/1 针`, nextHint: '新加坡与上海标准均已完成' };
-      return { status: 'action', progress: '0/1 针', nextHint: '待补种 1 针' };
+      return { status: 'action-sg', progress: '0/1 针', nextHint: '待补种 1 针' };
     },
   },
   {
@@ -39,7 +39,7 @@ export const VACCINE_STANDARDS = [
     evaluate(records) {
       const n = records.length;
       if (n >= 3) return { status: 'done', progress: `${n}/3 针`, nextHint: '新加坡与上海标准均已完成' };
-      return { status: 'action', progress: `${n}/3 针`, nextHint: `还差 ${3 - n} 针` };
+      return { status: 'action-sg', progress: `${n}/3 针`, nextHint: `还差 ${3 - n} 针` };
     },
   },
   {
@@ -52,7 +52,7 @@ export const VACCINE_STANDARDS = [
     evaluate(records) {
       const n = records.length;
       if (n >= 2) return { status: 'done', progress: `${n}/2 针`, nextHint: '新加坡法定与上海标准均已完成' };
-      return { status: 'action', progress: `${n}/2 针`, nextHint: `新加坡法定必打，待补第 ${n + 1} 针` };
+      return { status: 'action-sg', progress: `${n}/2 针`, nextHint: `新加坡法定必打，待补第 ${n + 1} 针` };
     },
   },
   {
@@ -65,10 +65,10 @@ export const VACCINE_STANDARDS = [
     evaluate(records, months) {
       const n = records.length;
       const hasLateBooster = records.some((r) => /\bTdap\b|小五|P5/i.test(r.title));
-      if (n < 4) return { status: 'action', progress: `${n}/4+ 针`, nextHint: `学龄前基础免疫未满 4 针（新加坡法定必打）` };
+      if (n < 4) return { status: 'action-sg', progress: `${n}/4+ 针`, nextHint: '学龄前基础免疫未满 4 针（新加坡法定必打）' };
       if (n === 4) {
         return {
-          status: months >= 70 ? 'action' : 'upcoming',
+          status: months >= 70 ? 'action-sh' : 'upcoming',
           progress: '4/5 针（学龄前已满）',
           nextHint: '学龄前已完成；上海 6 岁需第 5 针百白破，新加坡小五（10–11 岁）校内打 Tdap-IPV',
         };
@@ -92,7 +92,7 @@ export const VACCINE_STANDARDS = [
     shRule: '入托入学必查：4 针（五联含 4 针 IPV 即满程）',
     evaluate(records, months) {
       const n = records.length;
-      if (n < 4) return { status: 'action', progress: `${n}/4 针`, nextHint: `还差 ${4 - n} 针` };
+      if (n < 4) return { status: 'action-sg', progress: `${n}/4 针`, nextHint: `还差 ${4 - n} 针` };
       if (n === 4 && months < 132) {
         return {
           status: 'upcoming',
@@ -113,7 +113,7 @@ export const VACCINE_STANDARDS = [
     evaluate(records) {
       const n = records.length;
       if (n >= 4) return { status: 'done', progress: `${n}/4 针`, nextHint: '新加坡 NCIS 全程已完成（含于五联）' };
-      return { status: 'action', progress: `${n}/4 针`, nextHint: `还差 ${4 - n} 针` };
+      return { status: 'action-sg', progress: `${n}/4 针`, nextHint: `还差 ${4 - n} 针` };
     },
   },
   {
@@ -126,7 +126,7 @@ export const VACCINE_STANDARDS = [
     evaluate(records) {
       const n = records.length;
       if (n >= 3) return { status: 'done', progress: `${n} 针`, nextHint: '新加坡 NCIS 及自费全程均已完成' };
-      return { status: 'action', progress: `${n}/3 针`, nextHint: `新加坡 NCIS 建议补足至 3 针` };
+      return { status: 'action-sg', progress: `${n}/3 针`, nextHint: '新加坡 NCIS 建议补足至 3 针' };
     },
   },
   {
@@ -140,10 +140,10 @@ export const VACCINE_STANDARDS = [
       const n = records.length;
       if (n >= 2) return { status: 'done', progress: `${n}/2 针`, nextHint: '新加坡与上海双标 2 针均已完成' };
       return {
-        status: 'action',
+        status: 'action-sg',
         progress: `${n}/2 针`,
         nextHint: n === 1
-          ? '新加坡（15 月龄）现即可补第 2 针；上海 4 岁入托入学亦必查第 2 针'
+          ? '新加坡 NCIS（15 月龄起）现即可补第 2 针；上海 4 岁入托入学亦必查第 2 针'
           : '待接种第 1、2 针',
       };
     },
@@ -169,7 +169,7 @@ export const VACCINE_STANDARDS = [
         };
       }
       return {
-        status: months < 60 ? 'action' : 'upcoming',
+        status: months < 60 ? 'action-sg' : 'upcoming',
         progress: `累计 ${records.length} 针（近一年未打）`,
         nextHint: '新加坡 NCIS 推荐 5 岁以下每年接种（首次接种通常需间隔 4 周打 2 针）',
       };
@@ -197,15 +197,15 @@ export const VACCINE_STANDARDS = [
       }
       if (after3y >= 1) {
         return {
-          status: months >= 72 ? 'action' : 'upcoming',
+          status: months >= 72 ? 'action-sh' : 'upcoming',
           progress: `${n} 针（3 岁阶段已打）`,
-          nextHint: '3 岁加强已完成；上海标准 6 岁需再加强 1 针',
+          nextHint: '3 岁加强已完成；上海标准 6 岁需再加强 1 针（新加坡不强制）',
         };
       }
       return {
-        status: months >= 36 ? 'action' : 'upcoming',
+        status: months >= 36 ? 'action-sh' : 'upcoming',
         progress: `${n} 针（满 3 岁待加强）`,
-        nextHint: '已满 3 岁：上海入托入学查验 3 岁及 6 岁流脑加强（建议与诊所核对 MCV4 加强针次）',
+        nextHint: '新加坡不强制；上海入托入学查验 3 岁及 6 岁流脑加强，可按需补种',
       };
     },
   },
@@ -220,11 +220,11 @@ export const VACCINE_STANDARDS = [
       const n = records.length;
       if (n >= 2) return { status: 'done', progress: `${n}/2 针`, nextHint: '上海免疫规划 2 针全程已完成' };
       return {
-        status: 'action',
+        status: 'action-sh',
         progress: `${n}/2 针`,
         nextHint: n === 1
-          ? '若接种为灭活苗，按上海标准满 2 岁且间隔 ≥6 个月应补第 2 针'
-          : '待接种第 1、2 针',
+          ? '新加坡不强制；按上海标准满 2 岁且间隔 ≥6 个月应补灭活苗第 2 针'
+          : '新加坡不强制；上海标准需 2 针',
       };
     },
   },
@@ -240,15 +240,15 @@ export const VACCINE_STANDARDS = [
       if (n >= 4) return { status: 'done', progress: `${n}/4 针`, nextHint: '上海乙脑灭活 4 针全程已完成' };
       if (n === 3) {
         return {
-          status: months >= 72 ? 'action' : 'upcoming',
+          status: months >= 72 ? 'action-sh' : 'upcoming',
           progress: '3/4 针',
-          nextHint: '2 岁加强已完成；上海 6 岁需打第 4 针',
+          nextHint: '2 岁加强已完成；上海 6 岁需打第 4 针（新加坡不强制）',
         };
       }
       return {
-        status: months >= 24 ? 'action' : 'upcoming',
+        status: months >= 24 ? 'action-sh' : 'upcoming',
         progress: `${n}/4 针（灭活苗）`,
-        nextHint: '若接种为乙脑灭活苗，按上海标准 2 岁应补第 3 针、6 岁第 4 针（新加坡不强制）',
+        nextHint: '新加坡不强制；若回上海上学，乙脑灭活苗需在 2 岁补第 3 针、6 岁第 4 针',
       };
     },
   },

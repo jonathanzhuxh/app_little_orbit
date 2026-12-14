@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'little-orbit-shell-v4';
+const CACHE_NAME = 'little-orbit-shell-v5';
 const SHELL_URLS = [
   './',
   './manifest.webmanifest?v=1',
@@ -11,10 +11,10 @@ const SHELL_URLS = [
   './assets/icon-180.png?v=1',
   './assets/icon-192.png?v=1',
   './assets/icon-512.png?v=1',
-  './site/app.css?v=3',
+  './site/app.css?v=4',
   './site/who-growth.js?v=2',
-  './site/vaccine-schedule.js?v=1',
-  './site/app.js?v=4',
+  './site/vaccine-schedule.js?v=2',
+  './site/app.js?v=5',
 ];
 
 self.addEventListener('install', (event) => {

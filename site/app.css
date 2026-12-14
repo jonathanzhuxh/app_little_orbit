@@ -758,6 +758,7 @@ code {
 .badge-warn { background: var(--warn-soft); color: var(--warn); }
 .badge-error { background: var(--error-soft); color: var(--error); }
 .badge-ok { background: var(--ok-soft); color: var(--ok); }
+.badge-info { background: #eff6ff; color: #1d4ed8; }
 
 /* ---------------- 体格与 WHO 图表 ---------------- */
 .chart-panel { margin-bottom: 16px; }
@@ -1257,6 +1258,11 @@ code {
   border-left: 3px solid var(--warn);
 }
 
+.vaccine-card.is-action-sh {
+  background: var(--surface);
+  border-left: 3px solid #2563eb;
+}
+
 .vaccine-card.is-upcoming {
   background: var(--surface);
   border-left: 3px solid var(--accent);
@@ -1302,6 +1308,7 @@ code {
 
 .vaccine-card.is-done .vaccine-next-hint { color: var(--ok); }
 .vaccine-card.is-action .vaccine-next-hint { color: var(--warn); font-weight: 500; }
+.vaccine-card.is-action-sh .vaccine-next-hint { color: #1d4ed8; font-weight: 500; }
 
 .vaccine-card-foot {
   display: flex;

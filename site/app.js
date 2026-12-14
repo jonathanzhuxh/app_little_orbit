@@ -5,7 +5,7 @@ import { verifyContentKey } from '/private/vault.js?v=4';
 import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1';
 import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
-import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=1';
+import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=2';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
@@ -560,11 +560,12 @@ function renderOverview() {
 
   const vMatrix = evaluateVaccinationMatrix(state.medicalRecords, p.birthday);
   const vDoneCount = vMatrix.filter((v) => v.status === 'done').length;
-  const vActionCount = vMatrix.filter((v) => v.status === 'action').length;
+  const vSgActionCount = vMatrix.filter((v) => v.status === 'action-sg').length;
+  const vShActionCount = vMatrix.filter((v) => v.status === 'action-sh').length;
   const vBadge = document.getElementById('vaccineActionBadge');
   if (vBadge) {
-    vBadge.textContent = String(vActionCount);
-    vBadge.classList.toggle('hidden', vActionCount === 0);
+    vBadge.textContent = String(vSgActionCount);
+    vBadge.classList.toggle('hidden', vSgActionCount === 0);
   }
 
   const hero = document.getElementById('overviewHero');
@@ -588,12 +589,12 @@ function renderOverview() {
         <span class="kpi-val ${overdueCount > 0 ? 'is-error' : soonCount > 0 ? 'is-warn' : 'is-accent'}">${overdueCount} / ${soonCount}</span>
       </div>
       <div class="kpi-box">
-        <span class="kpi-label">疫苗完成 / 待补</span>
-        <span class="kpi-val ${vActionCount > 0 ? 'is-warn' : 'is-accent'}">${vDoneCount} / ${vActionCount}</span>
+        <span class="kpi-label">新待补 / 沪待补</span>
+        <span class="kpi-val ${vSgActionCount > 0 ? 'is-warn' : 'is-accent'}">${vSgActionCount} / ${vShActionCount}</span>
       </div>
       <div class="kpi-box">
-        <span class="kpi-label">成长里程碑</span>
-        <span class="kpi-val is-accent">${state.journal.length}</span>
+        <span class="kpi-label">疫苗已完成</span>
+        <span class="kpi-val is-accent">${vDoneCount} 类</span>
       </div>
     </div>
   `;
@@ -638,7 +639,8 @@ function renderOverview() {
   const wMonths = latestWeightM ? ageInMonths(p.birthday, latestWeightM.date) : null;
   const hPct = latestHeightM ? describePercentile('height', hMonths, latestHeightM.heightCm) : '待测量';
   const wPct = latestWeightM ? describePercentile('weight', wMonths, latestWeightM.weightKg) : '待测量';
-  const actionVaccines = vMatrix.filter((v) => v.status === 'action').map((v) => v.name.replace(/\s*\(.+\)/, ''));
+  const sgActionVaccines = vMatrix.filter((v) => v.status === 'action-sg').map((v) => v.name.replace(/\s*\(.+\)/, ''));
+  const shActionVaccines = vMatrix.filter((v) => v.status === 'action-sh').map((v) => v.name.replace(/\s*\(.+\)/, ''));
 
   document.getElementById('overviewHealthBody').innerHTML = `
     <div class="health-snapshot-grid">
@@ -655,16 +657,16 @@ function renderOverview() {
     </div>
     <div class="mini-info-list">
       <div class="mini-info-row">
+        <span>新加坡 NCIS 待补</span>
+        <span>${sgActionVaccines.length ? escapeHtml(sgActionVaccines.join('、')) : '全部完成 ✓'}</span>
+      </div>
+      <div class="mini-info-row">
+        <span>仅上海入学要求</span>
+        <span>${shActionVaccines.length ? escapeHtml(shActionVaccines.join('、')) : '无待补项 ✓'}</span>
+      </div>
+      <div class="mini-info-row">
         <span>已登记接种 / 医疗</span>
         <span>${state.medicalRecords.length} 条记录</span>
-      </div>
-      <div class="mini-info-row">
-        <span>双标现阶段待补疫苗</span>
-        <span>${actionVaccines.length ? escapeHtml(actionVaccines.join('、')) : '无待补项 ✓'}</span>
-      </div>
-      <div class="mini-info-row">
-        <span>体格测量累计</span>
-        <span>${state.measurements.length} 条记录</span>
       </div>
     </div>
   `;
@@ -879,15 +881,18 @@ function renderVaccinesView() {
   const p = state.profile;
   const matrix = evaluateVaccinationMatrix(state.medicalRecords, p.birthday);
   const doneCount = matrix.filter((x) => x.status === 'done').length;
-  const actionCount = matrix.filter((x) => x.status === 'action').length;
+  const sgActionCount = matrix.filter((x) => x.status === 'action-sg').length;
+  const shActionCount = matrix.filter((x) => x.status === 'action-sh').length;
   const upcomingCount = matrix.filter((x) => x.status === 'upcoming').length;
 
   document.getElementById('vaccineSummaryText').textContent =
-    `对照新加坡 NCIS（2026）与上海入托入学标准：已完成 ${doneCount} 类 · 现阶段待补/建议 ${actionCount} 类 · 远期加强 ${upcomingCount} 类。`;
+    `新加坡 NCIS 待补 ${sgActionCount} 类 · 仅上海入学要求 ${shActionCount} 类 · 远期加强 ${upcomingCount} 类 · 已完成 ${doneCount} 类。`;
 
   const vFilters = [
     { key: 'all', label: `全部 (${matrix.length})` },
-    { key: 'pending', label: `后续待打 (${actionCount + upcomingCount})` },
+    { key: 'action-sg', label: `新加坡待补 (${sgActionCount})` },
+    { key: 'action-sh', label: `仅上海要求 (${shActionCount})` },
+    { key: 'upcoming', label: `远期加强 (${upcomingCount})` },
     { key: 'done', label: `已完成 (${doneCount})` },
   ];
   document.getElementById('vaccineStatusFilters').innerHTML = vFilters
@@ -898,12 +903,11 @@ function renderVaccinesView() {
 
   const visibleMatrix = matrix
     .filter((item) => {
-      if (vaccineStatusFilter === 'done') return item.status === 'done';
-      if (vaccineStatusFilter === 'pending') return item.status !== 'done';
-      return true;
+      if (vaccineStatusFilter === 'all') return true;
+      return item.status === vaccineStatusFilter;
     })
     .sort((a, b) => {
-      const order = { action: 0, upcoming: 1, done: 2 };
+      const order = { 'action-sg': 0, 'action-sh': 1, upcoming: 2, done: 3 };
       return order[a.status] - order[b.status];
     });
 
@@ -913,13 +917,22 @@ function renderVaccinesView() {
   } else {
     matrixEl.innerHTML = visibleMatrix
       .map((item) => {
-        const cardCls = item.status === 'done' ? 'is-done' : item.status === 'action' ? 'is-action' : 'is-upcoming';
+        const cardCls =
+          item.status === 'done'
+            ? 'is-done'
+            : item.status === 'action-sg'
+              ? 'is-action'
+              : item.status === 'action-sh'
+                ? 'is-action-sh'
+                : 'is-upcoming';
         const statusBadge =
           item.status === 'done'
             ? '<span class="badge badge-ok">✓ 已完成</span>'
-            : item.status === 'action'
-              ? '<span class="badge badge-warn">待补 / 建议接种</span>'
-              : '<span class="badge badge-teal">远期加强</span>';
+            : item.status === 'action-sg'
+              ? '<span class="badge badge-warn">新加坡 NCIS 待补</span>'
+              : item.status === 'action-sh'
+                ? '<span class="badge badge-info">仅上海入学要求</span>'
+                : '<span class="badge badge-teal">远期加强</span>';
 
         return `
           <article class="vaccine-card ${cardCls}">
