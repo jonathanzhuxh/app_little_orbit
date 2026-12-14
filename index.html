@@ -22,9 +22,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="./site/app.css?v=1">
+  <link rel="stylesheet" href="./site/app.css?v=2">
   <link rel="stylesheet" href="/private/project-shell.css?v=3">
-  <script type="module" src="./site/app.js?v=1"></script>
+  <script type="module" src="./site/app.js?v=2"></script>
 </head>
 <body class="private-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -606,21 +606,14 @@
     <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
       <div class="modal-card">
         <header class="modal-head">
-          <h2 id="syncModalTitle" class="panel-title">Obsidian 同步设置</h2>
+          <h2 id="syncModalTitle" class="panel-title">Obsidian 同步状态</h2>
           <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="关闭">✕</button>
         </header>
-        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。配置授权 <code>meta_obsidian</code>（Contents 读写）的 Fine-Grained PAT 后，手机端每次增改会自动回写对应的单个文件并触发加密重建。</p>
-        <div class="token-status" id="tokenStatus">未配置回写令牌</div>
-        <form id="tokenForm" class="stack-form">
-          <label class="field-label">
-            <span>GitHub Personal Access Token</span>
-            <input type="password" id="patInput" class="text-input" placeholder="github_pat_..." autocomplete="off" required>
-          </label>
-          <div class="form-actions">
-            <button type="submit" id="saveTokenBtn" class="btn-primary">验证并加密保存</button>
-            <button type="button" id="clearTokenBtn" class="btn-secondary">清除令牌</button>
-          </div>
-        </form>
+        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。回写令牌现已由私人领域 <strong>Profile</strong> 统一管理，全站所有私人应用自动共享。</p>
+        <div class="token-status" id="tokenStatus">正在读取统一回写令牌…</div>
+        <div class="form-actions">
+          <a href="/private/settings/" class="btn-primary">前往 Profile 管理回写令牌</a>
+        </div>
         <hr class="modal-divider">
         <div class="form-actions">
           <button type="button" id="syncAllNowBtn" class="btn-secondary">全量写回 meta_obsidian</button>

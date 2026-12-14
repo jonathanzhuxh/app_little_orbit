@@ -1,18 +1,17 @@
-import { deriveAppKey, loadArchive } from '/private/envelope.js?v=6';
+import { loadArchive } from '/private/envelope.js?v=6';
 import { clearSession, readSession } from '/private/session.js?v=1';
 import { accessPath } from '/private/routes.js?v=14';
-import { decode, encode, verifyContentKey } from '/private/vault.js?v=4';
+import { verifyContentKey } from '/private/vault.js?v=4';
 import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1';
+import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=1';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
 const LOCAL_DATA_KEY = 'little-orbit:data-v1';
-const LOCAL_PAT_KEY = 'little-orbit:pat-box-v1';
 const META_OWNER = 'jonathanzhuxh';
 const META_REPO = 'meta_obsidian';
 const META_DIR = 'app/little_orbit';
-const PAT_AAD = new TextEncoder().encode('little-orbit/github-pat-v1');
 
 const authGate = document.getElementById('authGate');
 const orbitApp = document.getElementById('orbitApp');
@@ -267,53 +266,7 @@ function readLocalState() {
   }
 }
 
-/* ---------------- PAT 加密与多文件回写 ---------------- */
-async function encryptPat(pat) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const buf = new TextEncoder().encode(pat);
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: PAT_AAD }, patCryptoKey, buf);
-  return { iv: encode(iv), ct: encode(new Uint8Array(ct)) };
-}
-
-async function decryptPat(box) {
-  if (!box?.iv || !box?.ct || !patCryptoKey) return '';
-  const pt = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: decode(box.iv), additionalData: PAT_AAD },
-    patCryptoKey,
-    decode(box.ct),
-  );
-  return new TextDecoder().decode(pt);
-}
-
-function maskPat(pat) {
-  if (!pat || pat.length < 10) return '已配置';
-  return `${pat.slice(0, 8)}••••${pat.slice(-4)}`;
-}
-
-async function loadSavedPat() {
-  try {
-    const raw = localStorage.getItem(LOCAL_PAT_KEY);
-    if (raw) {
-      const localPat = await decryptPat(JSON.parse(raw));
-      if (localPat) return localPat;
-    }
-  } catch {}
-  try {
-    const res = await fetch(new URL('write-token.enc.json', archiveBase), { cache: 'no-cache', credentials: 'omit' });
-    if (res.ok) {
-      const sharedPat = await decryptPat(await res.json());
-      if (sharedPat) {
-        try {
-          const box = await encryptPat(sharedPat);
-          localStorage.setItem(LOCAL_PAT_KEY, JSON.stringify(box));
-        } catch {}
-        return sharedPat;
-      }
-    }
-  } catch {}
-  return '';
-}
-
+/* ---------------- 统一回写状态与 Markdown 序列化 ---------------- */
 function updateSyncBadge() {
   const hasPat = Boolean(cachedPat);
   if (syncPill) {
@@ -325,8 +278,8 @@ function updateSyncBadge() {
   }
   if (tokenStatus) {
     tokenStatus.textContent = hasPat
-      ? `✓ 已加密保存回写令牌（${maskPat(cachedPat)}），增改将自动同步至 meta_obsidian`
-      : '未配置回写令牌（当前改动仅保存在本设备浏览器）';
+      ? `✓ 已启用 Profile 统一回写令牌（${maskWriteToken(cachedPat)}），增改将自动同步至 meta_obsidian`
+      : '未配置统一回写令牌（请点击下方按钮前往 Profile 保存一次，全站所有私人应用自动共享）';
     tokenStatus.classList.toggle('ok', hasPat);
   }
 }
@@ -1483,88 +1436,9 @@ function bindEvents() {
     persistAndSync('profile', '已保存基础档案与证件信息');
   });
 
-  // Sync PAT form
-  document.getElementById('tokenForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = document.getElementById('patInput');
-    const saveBtn = document.getElementById('saveTokenBtn');
-    const pat = input.value.trim();
-    if (!pat) return;
-    if (saveBtn) {
-      saveBtn.disabled = true;
-      saveBtn.textContent = '验证并保存中…';
-    }
-    try {
-      const checkRes = await fetch(`https://api.github.com/repos/${META_OWNER}/${META_REPO}`, {
-        headers: {
-          Authorization: `Bearer ${pat}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-        cache: 'no-store',
-        credentials: 'omit',
-      });
-      if (!checkRes.ok) {
-        throw new Error(`令牌验证失败（HTTP ${checkRes.status}），请确认已授权 meta_obsidian`);
-      }
-      const box = await encryptPat(pat);
-      localStorage.setItem(LOCAL_PAT_KEY, JSON.stringify(box));
-      cachedPat = pat;
-      input.value = '';
-      updateSyncBadge();
-
-      // 若该 PAT 同时具备 app_little_orbit 写权限，顺带加密上传 write-token.enc.json 实现跨设备共享
-      let uploadedShared = false;
-      try {
-        const sharedUrl = `https://api.github.com/repos/${META_OWNER}/app_little_orbit/contents/write-token.enc.json`;
-        const headers = {
-          Authorization: `Bearer ${pat}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        };
-        let sha;
-        const g = await fetch(sharedUrl, { headers, cache: 'no-store', credentials: 'omit' });
-        if (g.ok) sha = (await g.json()).sha;
-        const pRes = await fetch(sharedUrl, {
-          method: 'PUT',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          credentials: 'omit',
-          body: JSON.stringify({
-            message: 'chore: update encrypted write-back token',
-            content: toBase64Utf8(JSON.stringify(box, null, 2) + '\n'),
-            branch: 'main',
-            ...(sha ? { sha } : {}),
-          }),
-        });
-        uploadedShared = pRes.ok;
-      } catch {}
-
-      showToast(
-        uploadedShared
-          ? '已加密保存回写令牌，并已同步至跨设备共享配置'
-          : '已加密保存回写令牌至本设备',
-        'ok',
-      );
-    } catch (err) {
-      showToast(err?.message || '保存令牌失败', 'error');
-    } finally {
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveBtn.textContent = '验证并加密保存';
-      }
-    }
-  });
-
-  document.getElementById('clearTokenBtn')?.addEventListener('click', () => {
-    localStorage.removeItem(LOCAL_PAT_KEY);
-    cachedPat = '';
-    updateSyncBadge();
-    showToast('已清除本设备的回写令牌');
-  });
-
   document.getElementById('syncAllNowBtn')?.addEventListener('click', () => {
     if (!cachedPat) {
-      showToast('请先保存 GitHub 回写令牌', 'error');
+      showToast('请先前往 Profile 保存统一回写令牌', 'error');
       return;
     }
     ['profile', 'tasks', 'health', 'journal'].forEach((k) => pendingSyncFiles.add(k));
@@ -1634,8 +1508,9 @@ async function startStandalone() {
       return;
     }
 
-    patCryptoKey = await deriveAppKey(session.rawKey, APP_ID);
-    cachedPat = await loadSavedPat();
+    patCryptoKey = await deriveWriteTokenKey(session.rawKey);
+    const shared = await loadSharedWriteToken(patCryptoKey);
+    cachedPat = shared.token;
 
     const opened = await loadArchive(session.rawKey, APP_ID, archiveBase);
     if (concealed) return;

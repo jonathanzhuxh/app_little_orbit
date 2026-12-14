@@ -308,6 +308,7 @@ code {
   cursor: pointer;
   transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .btn-primary {
