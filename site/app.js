@@ -5,6 +5,7 @@ import { verifyContentKey } from '/private/vault.js?v=4';
 import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1';
 import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
+import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=1';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
@@ -43,6 +44,9 @@ const DEFAULT_PROFILE = {
   dpFin: '',
   dpExpiry: '',
   prTargetDate: '',
+  insuranceInfo: '',
+  schoolContact: '',
+  emergencyContact: '',
   notes: '',
 };
 
@@ -56,9 +60,11 @@ let state = {
 
 let activeTab = 'overview';
 let chartMetric = 'height';
+let vaccineStatusFilter = 'all';
+let medicalTypeFilter = '';
+let medicalSearch = '';
 let taskKindFilter = '';
 let taskSearch = '';
-let journalTypeFilter = '';
 let journalSearch = '';
 
 let patCryptoKey = null;
@@ -120,7 +126,7 @@ function parseDateSafe(str) {
   }
   if (/^\d{4}-\d{2}$/.test(s)) {
     const [y, m] = s.split('-').map(Number);
-    const dt = new Date(y, m, 0); // last day of month
+    const dt = new Date(y, m, 0);
     return Number.isNaN(dt.getTime()) ? null : { date: dt, precision: 'month' };
   }
   return null;
@@ -240,8 +246,8 @@ function normalizeData(raw) {
     ? raw.journal.map((j, idx) => ({
         id: String(j?.id || `log-${String(idx + 1).padStart(2, '0')}`),
         date: String(j?.date || '').trim(),
-        type: ['里程碑', '童言金句', '日常记录'].includes(j?.type) ? j.type : '里程碑',
-        title: String(j?.title || '未命名记录').trim(),
+        type: '里程碑',
+        title: String(j?.title || '未命名里程碑').trim(),
         content: String(j?.content || '').trim(),
       }))
     : [];
@@ -321,6 +327,9 @@ function serializeProfileMd(p) {
     `dp_fin: ${yamlStr(p.dpFin)}`,
     `dp_expiry: ${yamlStr(p.dpExpiry)}`,
     `pr_target_date: ${yamlStr(p.prTargetDate)}`,
+    `insurance_info: ${yamlStr(p.insuranceInfo)}`,
+    `school_contact: ${yamlStr(p.schoolContact)}`,
+    `emergency_contact: ${yamlStr(p.emergencyContact)}`,
     `notes: ${yamlStr(p.notes)}`,
     `updated: ${today}`,
     '---',
@@ -399,19 +408,19 @@ function serializeJournalMd(journal) {
   const sorted = [...journal].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const header = [
     '---',
-    'title: Little Orbit 成长里程碑与日常金句',
+    'title: Little Orbit 成长里程碑',
     `updated: ${today}`,
     '---',
     '',
-    '# 成长里程碑与日常金句',
+    '# 成长里程碑日志',
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。类型：`里程碑` / `童言金句` / `日常记录`。',
+    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。仅记录关键成长里程碑事件。',
     '',
     '| ID | 日期 | 类型 | 标题 | 内容 |',
     '| --- | --- | --- | --- | --- |',
   ];
   const rows = sorted.map((j) =>
-    `| ${sanitizeCell(j.id)} | ${sanitizeCell(j.date)} | ${sanitizeCell(j.type)} | ${sanitizeCell(j.title)} | ${sanitizeCell(j.content)} |`,
+    `| ${sanitizeCell(j.id)} | ${sanitizeCell(j.date)} | 里程碑 | ${sanitizeCell(j.title)} | ${sanitizeCell(j.content)} |`,
   );
   return [...header, ...rows, ''].join('\n');
 }
@@ -502,7 +511,7 @@ function persistAndSync(fileKeys, toastMsg = '', toastAction = null) {
   }
 }
 
-/* ---------------- 任务分类与紧急度计算 ---------------- */
+/* ---------------- 任务分类与证件预警 ---------------- */
 function classifyTask(task) {
   if (task.status === '已完成') return { bucket: 'done', days: null, priority: 99 };
   const days = daysUntil(task.dueDate);
@@ -529,11 +538,11 @@ function getDocumentWarnings() {
     }
   };
   check('中国护照', state.profile.passportExpiry);
-  check('新加坡 DP', state.profile.dpExpiry);
+  check('新加坡 DP / 准证', state.profile.dpExpiry);
   return warnings;
 }
 
-/* ---------------- 渲染：总览 ---------------- */
+/* ---------------- 视图 1：总览 ---------------- */
 function renderOverview() {
   const p = state.profile;
   const ageStr = formatAgeLabel(p.birthday);
@@ -549,7 +558,15 @@ function renderOverview() {
     badge.classList.toggle('hidden', urgentCount === 0);
   }
 
-  // Hero card
+  const vMatrix = evaluateVaccinationMatrix(state.medicalRecords, p.birthday);
+  const vDoneCount = vMatrix.filter((v) => v.status === 'done').length;
+  const vActionCount = vMatrix.filter((v) => v.status === 'action').length;
+  const vBadge = document.getElementById('vaccineActionBadge');
+  if (vBadge) {
+    vBadge.textContent = String(vActionCount);
+    vBadge.classList.toggle('hidden', vActionCount === 0);
+  }
+
   const hero = document.getElementById('overviewHero');
   const displayName = p.nickname ? `${p.nickname}${p.name ? ` · ${p.name}` : ''}` : (p.name || 'Little Orbit');
   const metaParts = [
@@ -571,17 +588,16 @@ function renderOverview() {
         <span class="kpi-val ${overdueCount > 0 ? 'is-error' : soonCount > 0 ? 'is-warn' : 'is-accent'}">${overdueCount} / ${soonCount}</span>
       </div>
       <div class="kpi-box">
-        <span class="kpi-label">计划待办</span>
-        <span class="kpi-val">${openTasks.length}</span>
+        <span class="kpi-label">疫苗完成 / 待补</span>
+        <span class="kpi-val ${vActionCount > 0 ? 'is-warn' : 'is-accent'}">${vDoneCount} / ${vActionCount}</span>
       </div>
       <div class="kpi-box">
-        <span class="kpi-label">成长记录</span>
+        <span class="kpi-label">成长里程碑</span>
         <span class="kpi-val is-accent">${state.journal.length}</span>
       </div>
     </div>
   `;
 
-  // Medical alert banner
   const alertEl = document.getElementById('overviewAlertBanner');
   if (p.medicationAlert || p.bloodType) {
     const parts = [];
@@ -596,22 +612,15 @@ function renderOverview() {
     alertEl.innerHTML = '';
   }
 
-  // Document expiry warnings
   const docWarnEl = document.getElementById('overviewDocWarnings');
-  const docWarnings = getDocumentWarnings();
-  docWarnEl.innerHTML = docWarnings
-    .map(
-      (w) => `<div class="alert-banner ${w.level}" role="note"><div><strong>证件预警</strong> · ${escapeHtml(w.text)}</div></div>`,
-    )
+  docWarnEl.innerHTML = getDocumentWarnings()
+    .map((w) => `<div class="alert-banner ${w.level}" role="note"><div><strong>证件预警</strong> · ${escapeHtml(w.text)}</div></div>`)
     .join('');
 
-  // Top urgent tasks
   const topTasks = classified
     .sort((a, b) => {
       if (a.meta.priority !== b.meta.priority) return a.meta.priority - b.meta.priority;
-      const da = a.meta.days ?? 99999;
-      const db = b.meta.days ?? 99999;
-      return da - db;
+      return (a.meta.days ?? 99999) - (b.meta.days ?? 99999);
     })
     .slice(0, 5);
 
@@ -622,7 +631,6 @@ function renderOverview() {
     overviewTaskList.innerHTML = topTasks.map(({ task, meta }) => renderTaskCardHtml(task, meta, true)).join('');
   }
 
-  // Health snapshot (resolve latest height and latest weight independently so partial records stay intact)
   const sortedM = [...state.measurements].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const latestHeightM = sortedM.find((m) => m.heightCm != null) || null;
   const latestWeightM = sortedM.find((m) => m.weightKg != null) || null;
@@ -630,8 +638,7 @@ function renderOverview() {
   const wMonths = latestWeightM ? ageInMonths(p.birthday, latestWeightM.date) : null;
   const hPct = latestHeightM ? describePercentile('height', hMonths, latestHeightM.heightCm) : '待测量';
   const wPct = latestWeightM ? describePercentile('weight', wMonths, latestWeightM.weightKg) : '待测量';
-  const sortedMed = [...state.medicalRecords].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const latestMed = sortedMed[0] || null;
+  const actionVaccines = vMatrix.filter((v) => v.status === 'action').map((v) => v.name.replace(/\s*\(.+\)/, ''));
 
   document.getElementById('overviewHealthBody').innerHTML = `
     <div class="health-snapshot-grid">
@@ -648,31 +655,396 @@ function renderOverview() {
     </div>
     <div class="mini-info-list">
       <div class="mini-info-row">
-        <span>最近医疗/接种</span>
-        <span>${latestMed ? `${escapeHtml(latestMed.date)} · ${escapeHtml(latestMed.title)}` : '暂无记录'}</span>
+        <span>已登记接种 / 医疗</span>
+        <span>${state.medicalRecords.length} 条记录</span>
       </div>
       <div class="mini-info-row">
-        <span>体格记录条数</span>
-        <span>${state.measurements.length} 条（随时可补录历史日期）</span>
+        <span>双标现阶段待补疫苗</span>
+        <span>${actionVaccines.length ? escapeHtml(actionVaccines.join('、')) : '无待补项 ✓'}</span>
       </div>
       <div class="mini-info-row">
-        <span>证件完善度</span>
-        <span>${[p.idNumber, p.passportNumber, p.dpFin].filter(Boolean).length} / 3 项已填</span>
+        <span>体格测量累计</span>
+        <span>${state.measurements.length} 条记录</span>
       </div>
     </div>
   `;
 
-  // Recent journal
   const recentLogs = [...state.journal].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
   const overviewJournalList = document.getElementById('overviewJournalList');
   if (recentLogs.length === 0) {
-    overviewJournalList.innerHTML = '<div class="empty-state">还没有成长日志，记下孩子的第一条里程碑或金句吧。</div>';
+    overviewJournalList.innerHTML = '<div class="empty-state">还没有成长里程碑，记下第一条重要事件吧。</div>';
   } else {
     overviewJournalList.innerHTML = recentLogs.map((j) => renderJournalCardHtml(j, true)).join('');
   }
 }
 
-/* ---------------- 渲染：待办计划 ---------------- */
+/* ---------------- 视图 2：个人档案（含独立证件卡包） ---------------- */
+function renderDocCard({ title, badgeText, badgeCls = 'badge-neutral', number, metaLeft = '', metaRight = '', cardCls = '' }) {
+  const hasNum = Boolean(number);
+  return `
+    <article class="doc-card ${cardCls}">
+      <div class="doc-card-head">
+        <h3 class="doc-card-title">${escapeHtml(title)}</h3>
+        ${badgeText ? `<span class="badge ${badgeCls}">${escapeHtml(badgeText)}</span>` : ''}
+      </div>
+      <div class="doc-number-row">
+        <span class="doc-number${hasNum ? '' : ' is-empty'}">${escapeHtml(hasNum ? number : '待补充')}</span>
+        ${hasNum ? `<button type="button" class="copy-btn" data-copy-text="${escapeHtml(number)}" data-copy-label="${escapeHtml(title)}">复制</button>` : ''}
+      </div>
+      ${(metaLeft || metaRight) ? `<div class="doc-meta-row"><span>${escapeHtml(metaLeft)}</span><span>${escapeHtml(metaRight)}</span></div>` : ''}
+    </article>
+  `;
+}
+
+function renderProfileView() {
+  const p = state.profile;
+  const passportDays = daysUntil(p.passportExpiry);
+  const dpDays = daysUntil(p.dpExpiry);
+
+  const expiryMeta = (expiry, days) => {
+    if (!expiry) return { badge: '未填到期日', cls: 'badge-neutral', cardCls: '', text: '建议填写入到期日以开启 6 个月预警' };
+    if (days != null && days <= 60) return { badge: formatCountdown(days, expiry), cls: 'badge-error', cardCls: 'is-error', text: `到期日 ${expiry}` };
+    if (days != null && days <= 180) return { badge: formatCountdown(days, expiry), cls: 'badge-warn', cardCls: 'is-warn', text: `到期日 ${expiry}` };
+    return { badge: '有效', cls: 'badge-ok', cardCls: '', text: `到期日 ${expiry}（${formatCountdown(days, expiry)}）` };
+  };
+
+  const passInfo = expiryMeta(p.passportExpiry, passportDays);
+  const dpInfo = expiryMeta(p.dpExpiry, dpDays);
+
+  document.getElementById('profileDocsGrid').innerHTML = [
+    renderDocCard({
+      title: '中国居民身份证',
+      badgeText: p.idNumber ? '已建档' : '待填',
+      badgeCls: p.idNumber ? 'badge-teal' : 'badge-neutral',
+      number: p.idNumber,
+      metaLeft: p.name ? `持有人：${p.name}` : '',
+      metaRight: p.birthday ? `出生 ${p.birthday}` : '',
+    }),
+    renderDocCard({
+      title: '出生医学证明',
+      badgeText: p.birthCertNumber ? '已建档' : '待填',
+      badgeCls: p.birthCertNumber ? 'badge-teal' : 'badge-neutral',
+      number: p.birthCertNumber,
+      metaLeft: p.birthPlace || '',
+      metaRight: p.birthTime ? `出生时间 ${p.birthTime}` : '',
+    }),
+    renderDocCard({
+      title: '中国护照',
+      badgeText: passInfo.badge,
+      badgeCls: passInfo.cls,
+      cardCls: passInfo.cardCls,
+      number: p.passportNumber,
+      metaLeft: passInfo.text,
+      metaRight: '提前 6 个月换发',
+    }),
+    renderDocCard({
+      title: '新加坡准证 (DP / PR)',
+      badgeText: dpInfo.badge,
+      badgeCls: dpInfo.cls,
+      cardCls: dpInfo.cardCls,
+      number: p.dpFin,
+      metaLeft: dpInfo.text,
+      metaRight: p.prTargetDate ? `PR 目标 ${p.prTargetDate}` : '',
+    }),
+  ].join('');
+
+  const kvRow = (key, val, cls = '') =>
+    `<div class="kv-row"><span class="kv-key">${escapeHtml(key)}</span><span class="kv-val ${val ? cls : 'is-empty'}">${escapeHtml(val || '待补充')}</span></div>`;
+
+  document.getElementById('basicProfileCard').innerHTML = `
+    <div class="kv-list">
+      ${kvRow('姓名 / 小名', [p.name, p.nickname].filter(Boolean).join(' · '))}
+      ${kvRow('当前年龄', formatAgeLabel(p.birthday))}
+      ${kvRow('出生日期与时间', [p.birthday, p.birthTime].filter(Boolean).join(' '))}
+      ${kvRow('出生地点', p.birthPlace)}
+      ${kvRow('现居地', p.city)}
+      ${kvRow('幼儿园 / 学校', [p.school, p.schoolLevel].filter(Boolean).join(' · '))}
+      ${kvRow('入园日期', p.enrolledDate)}
+      ${p.notes ? kvRow('其他备注', p.notes) : ''}
+    </div>
+  `;
+
+  document.getElementById('medicalProfileCard').innerHTML = `
+    <div class="kv-list">
+      ${kvRow('血型', p.bloodType)}
+      ${kvRow('已知过敏史', p.allergy)}
+      ${kvRow('重要用药警示', p.medicationAlert, 'is-alert')}
+      ${kvRow('常去社区诊所 / 儿科', p.primaryClinic)}
+      ${kvRow('牙科 / 眼科诊所', p.dentalClinic)}
+    </div>
+  `;
+
+  document.getElementById('contactProfileCard').innerHTML = `
+    <div class="kv-list">
+      ${kvRow('医疗 / 住院保险信息', p.insuranceInfo)}
+      ${kvRow('幼儿园 / 老师联系方式', p.schoolContact)}
+      ${kvRow('紧急联系人', p.emergencyContact)}
+    </div>
+  `;
+}
+
+/* ---------------- 视图 3：身高体重 ---------------- */
+function renderGrowthView() {
+  const p = state.profile;
+  const sortedDesc = [...state.measurements].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const latestHeightM = sortedDesc.find((m) => m.heightCm != null) || null;
+  const latestWeightM = sortedDesc.find((m) => m.weightKg != null) || null;
+  const hMonths = latestHeightM ? ageInMonths(p.birthday, latestHeightM.date) : null;
+  const wMonths = latestWeightM ? ageInMonths(p.birthday, latestWeightM.date) : null;
+
+  document.getElementById('growthLatestTiles').innerHTML = `
+    <div class="stat-tile">
+      <div class="stat-tile-label">最新身高${latestHeightM ? `（${escapeHtml(latestHeightM.date)}）` : ''}</div>
+      <div class="stat-tile-value">${latestHeightM ? `${escapeHtml(latestHeightM.heightCm)} cm` : '—'}</div>
+      <div class="stat-tile-sub">${escapeHtml(latestHeightM ? describePercentile('height', hMonths, latestHeightM.heightCm) : '待测量')}</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-tile-label">最新体重${latestWeightM ? `（${escapeHtml(latestWeightM.date)}）` : ''}</div>
+      <div class="stat-tile-value">${latestWeightM ? `${escapeHtml(latestWeightM.weightKg)} kg` : '—'}</div>
+      <div class="stat-tile-sub">${escapeHtml(latestWeightM ? describePercentile('weight', wMonths, latestWeightM.weightKg) : '待测量')}</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-tile-label">体格测量累计</div>
+      <div class="stat-tile-value">${state.measurements.length} 次</div>
+      <div class="stat-tile-sub">${sortedDesc.length ? `最早记录 ${escapeHtml(sortedDesc[sortedDesc.length - 1].date)}` : '支持补录历史日期'}</div>
+    </div>
+  `;
+
+  document.querySelectorAll('[data-chart-metric]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.chartMetric === chartMetric);
+  });
+
+  document.getElementById('growthChartWrap').innerHTML = renderGrowthChartSvg({
+    metric: chartMetric,
+    birthday: p.birthday || '',
+    measurements: state.measurements,
+  });
+
+  const isWeight = chartMetric === 'weight';
+  const latestForMetric = isWeight ? latestWeightM : latestHeightM;
+  const chartSummary = document.getElementById('chartSummaryText');
+  if (latestForMetric) {
+    const months = ageInMonths(p.birthday, latestForMetric.date);
+    const val = isWeight ? latestForMetric.weightKg : latestForMetric.heightCm;
+    const unit = isWeight ? 'kg' : 'cm';
+    const pct = describePercentile(chartMetric, months, val);
+    chartSummary.textContent = `最新${isWeight ? '体重' : '身高'}（${latestForMetric.date} · ${formatAgeLabel(p.birthday, latestForMetric.date)}）：${val} ${unit} · ${pct}`;
+  } else {
+    chartSummary.textContent = `暂无${isWeight ? '体重' : '身高'}记录，点击「+ 记录身高体重」开始绘制曲线`;
+  }
+
+  document.getElementById('measureCountSub').textContent = `共 ${sortedDesc.length} 条记录，按日期倒序排列`;
+
+  const mWrap = document.getElementById('measurementsList');
+  if (sortedDesc.length === 0) {
+    mWrap.innerHTML = '<div class="empty-state">尚未记录身高体重，支持随时按历史日期补录。</div>';
+  } else {
+    mWrap.innerHTML = `
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>测量日期</th>
+              <th>当时年龄</th>
+              <th>身高 (cm)</th>
+              <th>体重 (kg)</th>
+              <th>备注</th>
+              <th class="actions-col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sortedDesc
+              .map(
+                (m) => `
+              <tr>
+                <td class="mono">${escapeHtml(m.date)}</td>
+                <td>${escapeHtml(formatAgeLabel(p.birthday, m.date) || '—')}</td>
+                <td class="mono">${m.heightCm != null ? escapeHtml(m.heightCm) : '—'}</td>
+                <td class="mono">${m.weightKg != null ? escapeHtml(m.weightKg) : '—'}</td>
+                <td>${escapeHtml(m.note || '—')}</td>
+                <td class="actions-col"><button type="button" class="btn-ghost btn-xs" data-edit-measure="${escapeHtml(m.id)}">编辑</button></td>
+              </tr>
+            `,
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+/* ---------------- 视图 4：疫苗接种与医疗记录 ---------------- */
+function renderVaccinesView() {
+  const p = state.profile;
+  const matrix = evaluateVaccinationMatrix(state.medicalRecords, p.birthday);
+  const doneCount = matrix.filter((x) => x.status === 'done').length;
+  const actionCount = matrix.filter((x) => x.status === 'action').length;
+  const upcomingCount = matrix.filter((x) => x.status === 'upcoming').length;
+
+  document.getElementById('vaccineSummaryText').textContent =
+    `对照新加坡 NCIS（2026）与上海入托入学标准：已完成 ${doneCount} 类 · 现阶段待补/建议 ${actionCount} 类 · 远期加强 ${upcomingCount} 类。`;
+
+  const vFilters = [
+    { key: 'all', label: `全部 (${matrix.length})` },
+    { key: 'pending', label: `后续待打 (${actionCount + upcomingCount})` },
+    { key: 'done', label: `已完成 (${doneCount})` },
+  ];
+  document.getElementById('vaccineStatusFilters').innerHTML = vFilters
+    .map(
+      (f) => `<button type="button" class="filter-chip${vaccineStatusFilter === f.key ? ' active' : ''}" data-vaccine-filter="${f.key}">${escapeHtml(f.label)}</button>`,
+    )
+    .join('');
+
+  const visibleMatrix = matrix
+    .filter((item) => {
+      if (vaccineStatusFilter === 'done') return item.status === 'done';
+      if (vaccineStatusFilter === 'pending') return item.status !== 'done';
+      return true;
+    })
+    .sort((a, b) => {
+      const order = { action: 0, upcoming: 1, done: 2 };
+      return order[a.status] - order[b.status];
+    });
+
+  const matrixEl = document.getElementById('vaccineMatrixGrid');
+  if (visibleMatrix.length === 0) {
+    matrixEl.innerHTML = '<div class="empty-state">当前筛选下没有疫苗项目。</div>';
+  } else {
+    matrixEl.innerHTML = visibleMatrix
+      .map((item) => {
+        const cardCls = item.status === 'done' ? 'is-done' : item.status === 'action' ? 'is-action' : 'is-upcoming';
+        const statusBadge =
+          item.status === 'done'
+            ? '<span class="badge badge-ok">✓ 已完成</span>'
+            : item.status === 'action'
+              ? '<span class="badge badge-warn">待补 / 建议接种</span>'
+              : '<span class="badge badge-teal">远期加强</span>';
+
+        return `
+          <article class="vaccine-card ${cardCls}">
+            <div class="vaccine-card-top">
+              <h3 class="vaccine-name">${escapeHtml(item.name)}</h3>
+              ${statusBadge}
+            </div>
+            <div class="vaccine-rules">
+              <div><span class="vaccine-rule-tag">新加坡：</span>${escapeHtml(item.sgRule)}</div>
+              <div><span class="vaccine-rule-tag">上海：</span>${escapeHtml(item.shRule)}</div>
+            </div>
+            <p class="vaccine-next-hint">${escapeHtml(item.nextHint)}</p>
+            <div class="vaccine-card-foot">
+              <span>已打 ${escapeHtml(item.progress)}${item.lastDate ? ` · 最近 ${escapeHtml(item.lastDate)}` : ''}</span>
+              ${item.status !== 'done' ? `<button type="button" class="btn-ghost btn-xs" data-log-vaccine="${escapeHtml(item.presetTitle)}">+ 记一针</button>` : ''}
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  // Medical records detail table
+  const mTypes = [
+    { key: '', label: '全部' },
+    { key: '疫苗接种', label: '疫苗接种' },
+    { key: '体检', label: '常规体检' },
+    { key: '牙科', label: '牙科' },
+    { key: '视力', label: '视力' },
+    { key: '就诊用药', label: '就诊用药' },
+  ];
+  document.getElementById('medicalTypeFilters').innerHTML = mTypes
+    .map(
+      (t) => `<button type="button" class="filter-chip${medicalTypeFilter === t.key ? ' active' : ''}" data-medical-filter="${escapeHtml(t.key)}">${escapeHtml(t.label)}</button>`,
+    )
+    .join('');
+
+  const q = medicalSearch.trim().toLowerCase();
+  const sortedMed = [...state.medicalRecords]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .filter((r) => {
+      if (medicalTypeFilter && r.type !== medicalTypeFilter) return false;
+      if (!q) return true;
+      return [r.date, r.type, r.title, r.clinic, r.note].join(' ').toLowerCase().includes(q);
+    });
+
+  document.getElementById('medicalRecordsCount').textContent = `当前显示 ${sortedMed.length} / 共 ${state.medicalRecords.length} 条疫苗与医疗记录`;
+
+  const medWrap = document.getElementById('medicalRecordsList');
+  if (sortedMed.length === 0) {
+    medWrap.innerHTML = '<div class="empty-state">没有匹配的疫苗或医疗记录。</div>';
+  } else {
+    medWrap.innerHTML = `
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>类型</th>
+              <th>项目</th>
+              <th>机构 / 诊所</th>
+              <th>备注 / 批号</th>
+              <th class="actions-col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sortedMed
+              .map(
+                (r) => `
+              <tr>
+                <td class="mono">${escapeHtml(r.date)}</td>
+                <td><span class="badge ${r.type === '疫苗接种' ? 'badge-teal' : 'badge-neutral'}">${escapeHtml(r.type)}</span></td>
+                <td><strong>${escapeHtml(r.title)}</strong></td>
+                <td>${escapeHtml(r.clinic || '—')}</td>
+                <td>${escapeHtml(r.note || '—')}</td>
+                <td class="actions-col"><button type="button" class="btn-ghost btn-xs" data-edit-medical="${escapeHtml(r.id)}">编辑</button></td>
+              </tr>
+            `,
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+/* ---------------- 视图 5：成长日志（纯里程碑） ---------------- */
+function renderJournalCardHtml(entry, compact = false) {
+  const ageTag = formatAgeLabel(state.profile.birthday, entry.date);
+  return `
+    <article class="journal-card${compact ? ' is-compact' : ''}">
+      <div class="journal-top">
+        <div class="journal-meta">
+          <span class="journal-date">${escapeHtml(entry.date)}</span>
+          ${ageTag ? `<span class="badge badge-teal">${escapeHtml(ageTag)}</span>` : ''}
+        </div>
+        ${compact ? '' : `<button type="button" class="btn-ghost btn-xs" data-edit-journal="${escapeHtml(entry.id)}">编辑</button>`}
+      </div>
+      <h3 class="journal-title">${escapeHtml(entry.title)}</h3>
+      <p class="journal-content">${escapeHtml(entry.content)}</p>
+    </article>
+  `;
+}
+
+function renderJournalView() {
+  const q = journalSearch.trim().toLowerCase();
+  const filtered = [...state.journal]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .filter((j) => {
+      if (!q) return true;
+      return [j.date, j.title, j.content].join(' ').toLowerCase().includes(q);
+    });
+
+  document.getElementById('journalStats').textContent = `共记录 ${state.journal.length} 个成长里程碑事件`;
+
+  const listEl = document.getElementById('journalTimeline');
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="empty-state">没有匹配的里程碑记录。</div>';
+  } else {
+    listEl.innerHTML = filtered.map((j) => renderJournalCardHtml(j, false)).join('');
+  }
+}
+
+/* ---------------- 视图 6：待办事项 ---------------- */
 function renderTaskCardHtml(task, meta, compact = false) {
   const isDone = task.status === '已完成';
   const cardCls = isDone
@@ -761,7 +1133,6 @@ function renderTasksView() {
     const meta = classifyTask(task);
     groupMap.get(meta.bucket).items.push({ task, meta });
   }
-
   for (const g of groups) {
     g.items.sort((a, b) => (a.meta.days ?? 99999) - (b.meta.days ?? 99999));
   }
@@ -787,210 +1158,14 @@ function renderTasksView() {
     .join('');
 }
 
-/* ---------------- 渲染：体格与健康 ---------------- */
-function renderHealthView() {
-  const p = state.profile;
-
-  // Toggle active segmented buttons
-  document.querySelectorAll('[data-chart-metric]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.chartMetric === chartMetric);
-  });
-
-  // Render WHO inline SVG chart
-  document.getElementById('growthChartWrap').innerHTML = renderGrowthChartSvg({
-    metric: chartMetric,
-    birthday: p.birthday || '',
-    measurements: state.measurements,
-  });
-
-  const sortedDesc = [...state.measurements].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const isWeight = chartMetric === 'weight';
-  const latestForMetric = sortedDesc.find((m) => (isWeight ? m.weightKg != null : m.heightCm != null)) || null;
-  const chartSummary = document.getElementById('chartSummaryText');
-  if (latestForMetric) {
-    const months = ageInMonths(p.birthday, latestForMetric.date);
-    const val = isWeight ? latestForMetric.weightKg : latestForMetric.heightCm;
-    const unit = isWeight ? 'kg' : 'cm';
-    const pct = describePercentile(chartMetric, months, val);
-    chartSummary.textContent = `最新${isWeight ? '体重' : '身高'}（${latestForMetric.date} · ${formatAgeLabel(p.birthday, latestForMetric.date)}）：${val} ${unit} · ${pct}`;
-  } else {
-    chartSummary.textContent = `暂无${isWeight ? '体重' : '身高'}记录，点击「+ 记录身高体重」开始绘制曲线`;
-  }
-
-  // Measurements table
-  const mWrap = document.getElementById('measurementsList');
-  if (sortedDesc.length === 0) {
-    mWrap.innerHTML = '<div class="empty-state">尚未记录身高体重，支持随时按历史日期补录。</div>';
-  } else {
-    mWrap.innerHTML = `
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>测量日期</th>
-              <th>当时年龄</th>
-              <th>身高 (cm)</th>
-              <th>体重 (kg)</th>
-              <th>备注</th>
-              <th class="actions-col">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${sortedDesc
-              .map(
-                (m) => `
-              <tr>
-                <td class="mono">${escapeHtml(m.date)}</td>
-                <td>${escapeHtml(formatAgeLabel(p.birthday, m.date) || '—')}</td>
-                <td class="mono">${m.heightCm != null ? escapeHtml(m.heightCm) : '—'}</td>
-                <td class="mono">${m.weightKg != null ? escapeHtml(m.weightKg) : '—'}</td>
-                <td>${escapeHtml(m.note || '—')}</td>
-                <td class="actions-col"><button type="button" class="btn-ghost btn-xs" data-edit-measure="${escapeHtml(m.id)}">编辑</button></td>
-              </tr>
-            `,
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  // Medical profile card
-  const kvRow = (key, val, cls = '') =>
-    `<div class="kv-row"><span class="kv-key">${escapeHtml(key)}</span><span class="kv-val ${val ? cls : 'is-empty'}">${escapeHtml(val || '待补充')}</span></div>`;
-
-  document.getElementById('medicalProfileCard').innerHTML = `
-    <div class="kv-list">
-      ${kvRow('血型', p.bloodType)}
-      ${kvRow('过敏史', p.allergy)}
-      ${kvRow('重要用药警示', p.medicationAlert, 'is-alert')}
-      ${kvRow('常去诊所 / 儿科', p.primaryClinic)}
-      ${kvRow('牙科 / 眼科诊所', p.dentalClinic)}
-      ${kvRow('出生信息', [p.birthday, p.birthTime, p.birthPlace].filter(Boolean).join(' · '))}
-    </div>
-  `;
-
-  // Identity & document card
-  const expiryText = (dateStr) => {
-    if (!dateStr) return '';
-    const d = daysUntil(dateStr);
-    if (d == null) return dateStr;
-    return `${dateStr}（${formatCountdown(d, dateStr)}）`;
-  };
-  document.getElementById('identityProfileCard').innerHTML = `
-    <div class="kv-list">
-      ${kvRow('中国身份证号', p.idNumber, 'mono')}
-      ${kvRow('出生医学证明号', p.birthCertNumber, 'mono')}
-      ${kvRow('中国护照号', p.passportNumber, 'mono')}
-      ${kvRow('护照到期日', expiryText(p.passportExpiry), p.passportExpiry && (daysUntil(p.passportExpiry) ?? 999) <= 180 ? 'is-alert' : 'mono')}
-      ${kvRow('新加坡 DP FIN', p.dpFin, 'mono')}
-      ${kvRow('DP 到期日', expiryText(p.dpExpiry), p.dpExpiry && (daysUntil(p.dpExpiry) ?? 999) <= 180 ? 'is-alert' : 'mono')}
-      ${kvRow('家庭 PR 申请目标', p.prTargetDate)}
-    </div>
-  `;
-
-  // Medical records list
-  const sortedMed = [...state.medicalRecords].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const medWrap = document.getElementById('medicalRecordsList');
-  if (sortedMed.length === 0) {
-    medWrap.innerHTML = '<div class="empty-state">暂无疫苗、体检或就诊记录，点击右上角「+ 新增医疗记录」录入。</div>';
-  } else {
-    medWrap.innerHTML = `
-      <div class="data-table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>日期</th>
-              <th>类型</th>
-              <th>项目</th>
-              <th>机构 / 诊所</th>
-              <th>备注</th>
-              <th class="actions-col">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${sortedMed
-              .map(
-                (r) => `
-              <tr>
-                <td class="mono">${escapeHtml(r.date)}</td>
-                <td><span class="badge badge-teal">${escapeHtml(r.type)}</span></td>
-                <td><strong>${escapeHtml(r.title)}</strong></td>
-                <td>${escapeHtml(r.clinic || '—')}</td>
-                <td>${escapeHtml(r.note || '—')}</td>
-                <td class="actions-col"><button type="button" class="btn-ghost btn-xs" data-edit-medical="${escapeHtml(r.id)}">编辑</button></td>
-              </tr>
-            `,
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-}
-
-/* ---------------- 渲染：成长日志 ---------------- */
-function renderJournalCardHtml(entry, compact = false) {
-  const ageTag = formatAgeLabel(state.profile.birthday, entry.date);
-  const typeBadgeCls = entry.type === '童言金句' ? 'badge-warn' : entry.type === '里程碑' ? 'badge-teal' : 'badge-neutral';
-  return `
-    <article class="journal-card${compact ? ' is-compact' : ''}">
-      <div class="journal-top">
-        <div class="journal-meta">
-          <span class="journal-date">${escapeHtml(entry.date)}</span>
-          ${ageTag ? `<span class="badge badge-neutral">${escapeHtml(ageTag)}</span>` : ''}
-          <span class="badge ${typeBadgeCls}">${escapeHtml(entry.type)}</span>
-        </div>
-        ${compact ? '' : `<button type="button" class="btn-ghost btn-xs" data-edit-journal="${escapeHtml(entry.id)}">编辑</button>`}
-      </div>
-      <h3 class="journal-title">${escapeHtml(entry.title)}</h3>
-      <p class="journal-content">${escapeHtml(entry.content)}</p>
-    </article>
-  `;
-}
-
-function renderJournalView() {
-  const types = [
-    { key: '', label: '全部' },
-    { key: '里程碑', label: '里程碑' },
-    { key: '童言金句', label: '童言金句' },
-    { key: '日常记录', label: '日常记录' },
-  ];
-  document.getElementById('journalTypeFilters').innerHTML = types
-    .map(
-      (t) => `<button type="button" class="filter-chip${journalTypeFilter === t.key ? ' active' : ''}" data-journal-filter="${escapeHtml(t.key)}">${escapeHtml(t.label)}</button>`,
-    )
-    .join('');
-
-  const q = journalSearch.trim().toLowerCase();
-  const filtered = [...state.journal]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .filter((j) => {
-      if (journalTypeFilter && j.type !== journalTypeFilter) return false;
-      if (!q) return true;
-      return [j.date, j.type, j.title, j.content].join(' ').toLowerCase().includes(q);
-    });
-
-  const milestones = state.journal.filter((j) => j.type === '里程碑').length;
-  const quotes = state.journal.filter((j) => j.type === '童言金句').length;
-  document.getElementById('journalStats').textContent = `共 ${state.journal.length} 条记录（里程碑 ${milestones} · 童言金句 ${quotes}）`;
-
-  const listEl = document.getElementById('journalTimeline');
-  if (filtered.length === 0) {
-    listEl.innerHTML = '<div class="empty-state">没有匹配的成长日志。</div>';
-  } else {
-    listEl.innerHTML = filtered.map((j) => renderJournalCardHtml(j, false)).join('');
-  }
-}
-
 function renderAll() {
   updateSyncBadge();
   renderOverview();
-  renderTasksView();
-  renderHealthView();
+  renderProfileView();
+  renderGrowthView();
+  renderVaccinesView();
   renderJournalView();
+  renderTasksView();
 }
 
 /* ---------------- 导航与弹窗控制 ---------------- */
@@ -1047,7 +1222,7 @@ function openMeasureModal(measureId = '') {
 
 function openMedicalModal(recordId = '', preset = null) {
   const existing = recordId ? state.medicalRecords.find((r) => r.id === recordId) : null;
-  document.getElementById('medicalModalTitle').textContent = existing ? '编辑医疗记录' : '新增医疗记录';
+  document.getElementById('medicalModalTitle').textContent = existing ? '编辑医疗记录' : '新增疫苗 / 医疗记录';
   document.getElementById('medicalEditId').value = existing?.id || '';
   document.getElementById('medicalDate').value = existing?.date || preset?.date || todayIso();
   document.getElementById('medicalType').value = existing?.type || preset?.type || '疫苗接种';
@@ -1060,10 +1235,9 @@ function openMedicalModal(recordId = '', preset = null) {
 
 function openJournalModal(entryId = '') {
   const existing = entryId ? state.journal.find((j) => j.id === entryId) : null;
-  document.getElementById('journalModalTitle').textContent = existing ? '编辑成长日志' : '记一条成长日志';
+  document.getElementById('journalModalTitle').textContent = existing ? '编辑成长里程碑' : '记一条成长里程碑';
   document.getElementById('journalEditId').value = existing?.id || '';
   document.getElementById('journalDate').value = existing?.date || todayIso();
-  document.getElementById('journalType').value = existing?.type || '里程碑';
   document.getElementById('journalTitle').value = existing?.title || '';
   document.getElementById('journalContent').value = existing?.content || '';
   document.getElementById('deleteJournalBtn').classList.toggle('hidden', !existing);
@@ -1090,6 +1264,9 @@ function openProfileModal() {
   document.getElementById('profDpFin').value = p.dpFin || '';
   document.getElementById('profDpExpiry').value = p.dpExpiry || '';
   document.getElementById('profPrTarget').value = p.prTargetDate || '';
+  document.getElementById('profInsurance').value = p.insuranceInfo || '';
+  document.getElementById('profSchoolContact').value = p.schoolContact || '';
+  document.getElementById('profEmergencyContact').value = p.emergencyContact || '';
   document.getElementById('profNotes').value = p.notes || '';
   openModal('profileModal');
 }
@@ -1155,26 +1332,35 @@ function downloadTextFile(filename, content) {
 
 /* ---------------- 事件绑定 ---------------- */
 function bindEvents() {
-  // Tab switches
   document.querySelectorAll('.subnav-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Top bar buttons
   document.getElementById('openSyncBtn')?.addEventListener('click', () => openModal('syncModal'));
   document.getElementById('quickAddBtn')?.addEventListener('click', () => openModal('quickAddModal'));
   document.getElementById('lockBtn')?.addEventListener('click', () => standaloneLock?.());
 
-  // Delegated click actions across the app
-  orbitApp.addEventListener('click', (e) => {
+  orbitApp.addEventListener('click', async (e) => {
     const closeBtn = e.target.closest('[data-close-modal]');
     if (closeBtn) {
       closeModal(closeBtn.dataset.closeModal);
       return;
     }
-
     if (e.target.classList.contains('modal-backdrop')) {
       e.target.classList.add('hidden');
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-copy-text]');
+    if (copyBtn) {
+      const text = copyBtn.dataset.copyText;
+      const label = copyBtn.dataset.copyLabel || '证件号';
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(`已复制${label}`, 'ok');
+      } catch {
+        showToast('复制失败，请长按手动选择', 'error');
+      }
       return;
     }
 
@@ -1206,10 +1392,30 @@ function bindEvents() {
       return;
     }
 
+    const logVaccineBtn = e.target.closest('[data-log-vaccine]');
+    if (logVaccineBtn) {
+      openMedicalModal('', { date: todayIso(), type: '疫苗接种', title: logVaccineBtn.dataset.logVaccine });
+      return;
+    }
+
     const chartBtn = e.target.closest('[data-chart-metric]');
     if (chartBtn) {
       chartMetric = chartBtn.dataset.chartMetric;
-      renderHealthView();
+      renderGrowthView();
+      return;
+    }
+
+    const vFilterBtn = e.target.closest('[data-vaccine-filter]');
+    if (vFilterBtn) {
+      vaccineStatusFilter = vFilterBtn.dataset.vaccineFilter;
+      renderVaccinesView();
+      return;
+    }
+
+    const mFilterBtn = e.target.closest('[data-medical-filter]');
+    if (mFilterBtn) {
+      medicalTypeFilter = mFilterBtn.dataset.medicalFilter;
+      renderVaccinesView();
       return;
     }
 
@@ -1217,13 +1423,6 @@ function bindEvents() {
     if (taskFilterBtn) {
       taskKindFilter = taskFilterBtn.dataset.taskFilter;
       renderTasksView();
-      return;
-    }
-
-    const journalFilterBtn = e.target.closest('[data-journal-filter]');
-    if (journalFilterBtn) {
-      journalTypeFilter = journalFilterBtn.dataset.journalFilter;
-      renderJournalView();
       return;
     }
 
@@ -1257,14 +1456,16 @@ function bindEvents() {
     }
   });
 
-  // Escape key closes open modals
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
     }
   });
 
-  // Search inputs
+  document.getElementById('medicalSearchInput')?.addEventListener('input', (e) => {
+    medicalSearch = e.target.value;
+    renderVaccinesView();
+  });
   document.getElementById('taskSearchInput')?.addEventListener('input', (e) => {
     taskSearch = e.target.value;
     renderTasksView();
@@ -1274,7 +1475,7 @@ function bindEvents() {
     renderJournalView();
   });
 
-  // Task form submit & delete
+  // Task form
   document.getElementById('taskForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const editId = document.getElementById('taskEditId').value;
@@ -1311,7 +1512,7 @@ function bindEvents() {
     persistAndSync('tasks', '已删除待办');
   });
 
-  // Measurement form submit & delete
+  // Measurement form (supports 2-decimal weight & optional height or weight)
   document.getElementById('measureForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const editId = document.getElementById('measureEditId').value;
@@ -1351,7 +1552,7 @@ function bindEvents() {
     persistAndSync('health', '已删除体格记录');
   });
 
-  // Medical record form submit & delete
+  // Medical record form
   document.getElementById('medicalForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const editId = document.getElementById('medicalEditId').value;
@@ -1382,14 +1583,14 @@ function bindEvents() {
     persistAndSync('health', '已删除医疗记录');
   });
 
-  // Journal form submit & delete
+  // Milestone journal form (milestones only)
   document.getElementById('journalForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const editId = document.getElementById('journalEditId').value;
     const record = {
       id: editId || nextId('log', state.journal),
       date: document.getElementById('journalDate').value.trim(),
-      type: document.getElementById('journalType').value,
+      type: '里程碑',
       title: document.getElementById('journalTitle').value.trim(),
       content: document.getElementById('journalContent').value.trim(),
     };
@@ -1401,7 +1602,7 @@ function bindEvents() {
       state.journal.push(record);
     }
     closeModal('journalModal');
-    persistAndSync('journal', editId ? '已更新成长日志' : '已记下新的成长日志');
+    persistAndSync('journal', editId ? '已更新成长里程碑' : '已记下新的成长里程碑');
   });
 
   document.getElementById('deleteJournalBtn')?.addEventListener('click', () => {
@@ -1409,10 +1610,10 @@ function bindEvents() {
     if (!editId) return;
     state.journal = state.journal.filter((j) => j.id !== editId);
     closeModal('journalModal');
-    persistAndSync('journal', '已删除成长日志');
+    persistAndSync('journal', '已删除成长里程碑');
   });
 
-  // Profile form submit
+  // Profile form
   document.getElementById('profileForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     state.profile = {
@@ -1435,10 +1636,13 @@ function bindEvents() {
       dpFin: document.getElementById('profDpFin').value.trim(),
       dpExpiry: document.getElementById('profDpExpiry').value.trim(),
       prTargetDate: document.getElementById('profPrTarget').value.trim(),
+      insuranceInfo: document.getElementById('profInsurance').value.trim(),
+      schoolContact: document.getElementById('profSchoolContact').value.trim(),
+      emergencyContact: document.getElementById('profEmergencyContact').value.trim(),
       notes: document.getElementById('profNotes').value.trim(),
     };
     closeModal('profileModal');
-    persistAndSync('profile', '已保存基础档案与证件信息');
+    persistAndSync('profile', '已保存个人档案与证件信息');
   });
 
   document.getElementById('syncAllNowBtn')?.addEventListener('click', () => {

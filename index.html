@@ -22,9 +22,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="./site/app.css?v=2">
+  <link rel="stylesheet" href="./site/app.css?v=3">
   <link rel="stylesheet" href="/private/project-shell.css?v=3">
-  <script type="module" src="./site/app.js?v=3"></script>
+  <script type="module" src="./site/app.js?v=4"></script>
 </head>
 <body class="private-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -59,7 +59,7 @@
         <span class="project-shell-title">Little <b>Orbit</b></span>
       </div>
       <nav class="project-shell-tools" aria-label="Little Orbit 工具">
-        <button type="button" id="openSyncBtn" class="project-shell-action sync-trigger" title="Obsidian 同步设置">
+        <button type="button" id="openSyncBtn" class="project-shell-action sync-trigger" title="Obsidian 同步状态">
           <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
           <span class="sync-label">同步</span>
         </button>
@@ -72,9 +72,11 @@
       <div class="subnav-inner">
         <div class="subnav-tabs" role="tablist">
           <button type="button" class="subnav-tab active" role="tab" aria-selected="true" data-tab="overview">总览</button>
-          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办计划 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
-          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="health">体格健康</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="profile">个人档案</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="growth">身高体重</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="vaccines">疫苗接种 <span class="tab-badge tab-badge-warn hidden" id="vaccineActionBadge">0</span></button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="journal">成长日志</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办事项 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
         </div>
         <span class="sync-pill desktop-only" id="syncPill">仅本地缓存</span>
       </div>
@@ -83,7 +85,7 @@
     <main class="main-container">
       <div id="statusToast" class="status-toast hidden" role="status" aria-live="polite"></div>
 
-      <!-- 视图 1：总览看板 -->
+      <!-- 视图 1：总览 -->
       <section class="view-section" id="view-overview" aria-label="总览看板">
         <div class="hero-card" id="overviewHero"></div>
         <div id="overviewAlertBanner"></div>
@@ -94,7 +96,7 @@
             <header class="card-head">
               <div>
                 <h2 class="panel-title">近期与临期待办</h2>
-                <p class="panel-sub" id="overviewTaskMeta">按紧急程度与到期日排序</p>
+                <p class="panel-sub">按紧急程度与到期日排序</p>
               </div>
               <div class="card-head-actions">
                 <button type="button" class="btn-ghost" data-action="new-task">+ 待办</button>
@@ -107,12 +109,12 @@
           <section class="panel-card">
             <header class="card-head">
               <div>
-                <h2 class="panel-title">最新体格与健康</h2>
-                <p class="panel-sub">WHO 0–6 岁男童参考对照</p>
+                <h2 class="panel-title">体格与疫苗速览</h2>
+                <p class="panel-sub">WHO 男童曲线 &amp; 新加坡 / 上海双标进度</p>
               </div>
               <div class="card-head-actions">
-                <button type="button" class="btn-ghost" data-action="new-measure">+ 测量</button>
-                <button type="button" class="btn-ghost" data-goto="health">详情 →</button>
+                <button type="button" class="btn-ghost" data-goto="growth">曲线 →</button>
+                <button type="button" class="btn-ghost" data-goto="vaccines">疫苗 →</button>
               </div>
             </header>
             <div id="overviewHealthBody"></div>
@@ -122,11 +124,11 @@
         <section class="panel-card overview-journal-card">
           <header class="card-head">
             <div>
-              <h2 class="panel-title">最近成长日志</h2>
-              <p class="panel-sub">重要里程碑与日常金句</p>
+              <h2 class="panel-title">最近成长里程碑</h2>
+              <p class="panel-sub">记录每个重要阶段与首次突破</p>
             </div>
             <div class="card-head-actions">
-              <button type="button" class="btn-ghost" data-action="new-journal">+ 记一条</button>
+              <button type="button" class="btn-ghost" data-action="new-journal">+ 记里程碑</button>
               <button type="button" class="btn-ghost" data-goto="journal">时间轴 →</button>
             </div>
           </header>
@@ -134,11 +136,164 @@
         </section>
       </section>
 
-      <!-- 视图 2：待办计划 -->
-      <section class="view-section hidden" id="view-tasks" aria-label="待办计划">
+      <!-- 视图 2：个人档案 -->
+      <section class="view-section hidden" id="view-profile" aria-label="个人档案">
         <header class="section-head">
           <div>
-            <h1 class="section-title">待办与成长计划</h1>
+            <h1 class="section-title">个人档案与证件速查</h1>
+            <p class="section-subtitle">所有证件号与医疗警示均端到端加密存储，支持一键复制与到期预警。</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="edit-profile">编辑档案 / 证件</button>
+        </header>
+
+        <h2 class="subblock-heading">证件卡包（点击号码右侧一键复制）</h2>
+        <div id="profileDocsGrid" class="doc-card-grid"></div>
+
+        <div class="health-grid">
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">基础信息与就学</h2>
+                <p class="panel-sub">出生记录、现居地与当前学校</p>
+              </div>
+              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
+            </header>
+            <div id="basicProfileCard"></div>
+          </section>
+
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">医疗速查与诊所</h2>
+                <p class="panel-sub">就医与开药前快速核对</p>
+              </div>
+              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
+            </header>
+            <div id="medicalProfileCard"></div>
+          </section>
+        </div>
+
+        <section class="panel-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">保险与紧急联系（选填）</h2>
+              <p class="panel-sub">方便临时就诊、理赔或联系学校时快速翻找</p>
+            </div>
+            <button type="button" class="btn-ghost" data-action="edit-profile">补充/编辑</button>
+          </header>
+          <div id="contactProfileCard"></div>
+        </section>
+      </section>
+
+      <!-- 视图 3：身高体重 -->
+      <section class="view-section hidden" id="view-growth" aria-label="身高体重">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">身高与体重曲线</h1>
+            <p class="section-subtitle">叠加 WHO 0–6 岁男童 P15 / P50 / P85 参考带；支持两位小数体重及单边留空补录。</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="new-measure">+ 记录身高体重</button>
+        </header>
+
+        <div id="growthLatestTiles" class="growth-kpi-row"></div>
+
+        <section class="panel-card chart-panel">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">生长趋势曲线（WHO 0–6 岁男童）</h2>
+              <p class="panel-sub" id="chartSummaryText">按测量日期自动换算月龄落点</p>
+            </div>
+            <div class="segmented-control" role="group" aria-label="切换曲线指标">
+              <button type="button" class="seg-btn active" data-chart-metric="height">身高 (cm)</button>
+              <button type="button" class="seg-btn" data-chart-metric="weight">体重 (kg)</button>
+            </div>
+          </header>
+          <div id="growthChartWrap" class="growth-chart-wrap"></div>
+        </section>
+
+        <section class="panel-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">体格测量记录</h2>
+              <p class="panel-sub" id="measureCountSub">按时间倒序排列，支持任意历史日期补录与编辑</p>
+            </div>
+            <button type="button" class="btn-secondary" data-action="new-measure">+ 补录 / 新增</button>
+          </header>
+          <div id="measurementsList"></div>
+        </section>
+      </section>
+
+      <!-- 视图 4：疫苗接种（含双标进度 + 医疗记录） -->
+      <section class="view-section hidden" id="view-vaccines" aria-label="疫苗接种与医疗记录">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">疫苗接种与医疗记录</h1>
+            <p class="section-subtitle" id="vaccineSummaryText">同时对照新加坡 NCIS（2026）与上海入托入学免疫规划标准，自动追踪已完成与后续待打剂次。</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="new-medical">+ 新增疫苗 / 医疗记录</button>
+        </header>
+
+        <section class="panel-card chart-panel">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">新加坡 &amp; 上海双标接种进度</h2>
+              <p class="panel-sub">根据下方已登记的接种记录实时计算；具体补种间隔以本地医生评估为准</p>
+            </div>
+            <div class="filter-group" id="vaccineStatusFilters" aria-label="按接种状态筛选"></div>
+          </header>
+          <div id="vaccineMatrixGrid" class="vaccine-matrix-grid"></div>
+        </section>
+
+        <section class="panel-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">疫苗与医疗记录明细</h2>
+              <p class="panel-sub" id="medicalRecordsCount">包含全部疫苗接种、体检、牙科、视力与门诊用药记录</p>
+            </div>
+            <button type="button" class="btn-secondary" data-action="new-medical">+ 新增记录</button>
+          </header>
+          <div class="toolbar-row">
+            <div class="filter-group" id="medicalTypeFilters" aria-label="按医疗记录类型筛选"></div>
+            <label class="search-box" for="medicalSearchInput">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="m20 20-3.5-3.5"/>
+              </svg>
+              <input type="search" id="medicalSearchInput" placeholder="搜索疫苗名、缩写、批号或诊所…" aria-label="搜索医疗记录" autocomplete="off">
+            </label>
+          </div>
+          <div id="medicalRecordsList"></div>
+        </section>
+      </section>
+
+      <!-- 视图 5：成长日志（仅里程碑事件） -->
+      <section class="view-section hidden" id="view-journal" aria-label="成长日志">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">成长里程碑日志</h1>
+            <p class="section-subtitle" id="journalStats">按时间轴记录每个关键成长里程碑事件</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="new-journal">+ 记一条里程碑</button>
+        </header>
+
+        <div class="toolbar-row">
+          <label class="search-box search-box-wide" for="journalSearchInput">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="journalSearchInput" placeholder="搜索里程碑标题、内容或日期…" aria-label="搜索成长里程碑" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="journalTimeline" class="timeline-list"></div>
+      </section>
+
+      <!-- 视图 6：待办事项 -->
+      <section class="view-section hidden" id="view-tasks" aria-label="待办事项">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">待办事项与成长计划</h1>
             <p class="section-subtitle" id="tasksStats">加载中…</p>
           </div>
           <button type="button" class="btn-primary" data-action="new-task">+ 新增待办</button>
@@ -157,103 +312,6 @@
 
         <div id="taskGroupsContainer" class="task-groups"></div>
       </section>
-
-      <!-- 视图 3：体格健康 -->
-      <section class="view-section hidden" id="view-health" aria-label="体格健康">
-        <header class="section-head">
-          <div>
-            <h1 class="section-title">体格曲线与健康档案</h1>
-            <p class="section-subtitle">支持按历史日期补录身高体重、维护医疗警示与证件到期信息。</p>
-          </div>
-          <div class="section-actions">
-            <button type="button" class="btn-secondary" data-action="edit-profile">编辑档案/证件</button>
-            <button type="button" class="btn-primary" data-action="new-measure">+ 记录身高体重</button>
-          </div>
-        </header>
-
-        <!-- 生长曲线面板 -->
-        <section class="panel-card chart-panel">
-          <header class="card-head">
-            <div>
-              <h2 class="panel-title">生长趋势曲线（WHO 0–6 岁男童）</h2>
-              <p class="panel-sub" id="chartSummaryText">按测量日期自动换算月龄落点</p>
-            </div>
-            <div class="segmented-control" role="group" aria-label="切换曲线指标">
-              <button type="button" class="seg-btn active" data-chart-metric="height">身高 (cm)</button>
-              <button type="button" class="seg-btn" data-chart-metric="weight">体重 (kg)</button>
-            </div>
-          </header>
-          <div id="growthChartWrap" class="growth-chart-wrap"></div>
-          <div class="measure-table-wrap">
-            <div class="subhead-row">
-              <h3 class="subhead-title">体格测量记录（可补录过往历史）</h3>
-              <button type="button" class="btn-ghost" data-action="new-measure">+ 补录/新增</button>
-            </div>
-            <div id="measurementsList"></div>
-          </div>
-        </section>
-
-        <!-- 健康速查 + 证件信息双栏 -->
-        <div class="health-grid">
-          <section class="panel-card">
-            <header class="card-head">
-              <div>
-                <h2 class="panel-title">医疗速查卡</h2>
-                <p class="panel-sub">就医与配药前快速核对</p>
-              </div>
-              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
-            </header>
-            <div id="medicalProfileCard"></div>
-          </section>
-
-          <section class="panel-card">
-            <header class="card-head">
-              <div>
-                <h2 class="panel-title">证件与身份档案</h2>
-                <p class="panel-sub">全部端到端加密存储，填入到期日自动预警</p>
-              </div>
-              <button type="button" class="btn-ghost" data-action="edit-profile">填写/更新</button>
-            </header>
-            <div id="identityProfileCard"></div>
-          </section>
-        </div>
-
-        <!-- 疫苗与医疗记录 -->
-        <section class="panel-card">
-          <header class="card-head">
-            <div>
-              <h2 class="panel-title">疫苗接种与体检就诊记录</h2>
-              <p class="panel-sub">疫苗、牙科、视力、常规体检与就诊用药留档</p>
-            </div>
-            <button type="button" class="btn-secondary" data-action="new-medical">+ 新增医疗记录</button>
-          </header>
-          <div id="medicalRecordsList"></div>
-        </section>
-      </section>
-
-      <!-- 视图 4：成长日志 -->
-      <section class="view-section hidden" id="view-journal" aria-label="成长日志">
-        <header class="section-head">
-          <div>
-            <h1 class="section-title">成长里程碑与日常金句</h1>
-            <p class="section-subtitle" id="journalStats">按时间轴记录每个珍贵阶段</p>
-          </div>
-          <button type="button" class="btn-primary" data-action="new-journal">+ 记一条成长</button>
-        </header>
-
-        <div class="toolbar-row">
-          <div class="filter-group" id="journalTypeFilters" aria-label="按日志类型筛选"></div>
-          <label class="search-box" for="journalSearchInput">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"/>
-              <path d="m20 20-3.5-3.5"/>
-            </svg>
-            <input type="search" id="journalSearchInput" placeholder="搜索里程碑、金句或地点…" aria-label="搜索成长日志" autocomplete="off">
-          </label>
-        </div>
-
-        <div id="journalTimeline" class="timeline-list"></div>
-      </section>
     </main>
 
     <!-- 快捷新增选择器 -->
@@ -264,21 +322,21 @@
           <button type="button" class="icon-btn" data-close-modal="quickAddModal" aria-label="关闭">✕</button>
         </header>
         <div class="quick-pick-grid">
-          <button type="button" class="quick-pick-btn" data-quick-open="task">
-            <strong>新增待办 / 计划</strong>
-            <span>一次性事项、周期复查或远期路线图</span>
-          </button>
           <button type="button" class="quick-pick-btn" data-quick-open="measure">
             <strong>记录身高 / 体重</strong>
-            <span>支持按历史日期补录，自动绘制 WHO 曲线</span>
+            <span>支持两位小数体重、单边留空与历史补录</span>
           </button>
           <button type="button" class="quick-pick-btn" data-quick-open="medical">
             <strong>新增疫苗 / 医疗记录</strong>
-            <span>记录疫苗接种、牙科、视力或门诊用药</span>
+            <span>疫苗接种自动更新新加坡/上海双标进度</span>
           </button>
           <button type="button" class="quick-pick-btn" data-quick-open="journal">
-            <strong>记一条成长日志</strong>
-            <span>重要里程碑、童言金句或日常趣事</span>
+            <strong>记一条成长里程碑</strong>
+            <span>记录关键阶段事件与首次突破</span>
+          </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="task">
+            <strong>新增待办 / 计划</strong>
+            <span>一次性事项、周期复查或远期路线图</span>
           </button>
         </div>
       </div>
@@ -386,7 +444,7 @@
           </div>
           <label class="field-label">
             <span>备注</span>
-            <input type="text" id="measureNote" class="text-input" placeholder="例如：三岁生日测量 / 1岁体检" maxlength="100">
+            <input type="text" id="measureNote" class="text-input" placeholder="例如：三岁生日测量 / 体检" maxlength="100">
           </label>
           <div class="modal-footer">
             <button type="button" id="deleteMeasureBtn" class="btn-danger hidden">删除</button>
@@ -399,7 +457,7 @@
       </div>
     </div>
 
-    <!-- 新增/编辑医疗记录弹窗 -->
+    <!-- 新增/编辑疫苗与医疗记录弹窗 -->
     <div id="medicalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="medicalModalTitle">
       <div class="modal-card">
         <header class="modal-head">
@@ -425,16 +483,16 @@
             </label>
           </div>
           <label class="field-label">
-            <span>项目名称 *</span>
-            <input type="text" id="medicalTitle" class="text-input" placeholder="例如：流感疫苗（2026 季）/ 半年例行牙科" required maxlength="80">
+            <span>项目名称 *（疫苗建议含英文缩写，如 水痘疫苗 (Var) 第2针）</span>
+            <input type="text" id="medicalTitle" class="text-input" placeholder="例如：季节性流感疫苗 (Flu) / 半年例行牙科" required maxlength="80">
           </label>
           <label class="field-label">
             <span>医院 / 诊所</span>
             <input type="text" id="medicalClinic" class="text-input" placeholder="诊所或医院名称（选填）" maxlength="60">
           </label>
           <label class="field-label">
-            <span>结果 / 用药与医生建议</span>
-            <textarea id="medicalNote" class="text-input textarea-sm" placeholder="批次号、用药反应或下次复查建议（选填）" maxlength="240"></textarea>
+            <span>批号 / 用药与医生建议</span>
+            <textarea id="medicalNote" class="text-input textarea-sm" placeholder="厂家与批号、用药反应或下次复查建议（选填）" maxlength="240"></textarea>
           </label>
           <div class="modal-footer">
             <button type="button" id="deleteMedicalBtn" class="btn-danger hidden">删除</button>
@@ -447,36 +505,26 @@
       </div>
     </div>
 
-    <!-- 新增/编辑成长日志弹窗 -->
+    <!-- 新增/编辑成长里程碑弹窗（仅里程碑事件） -->
     <div id="journalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="journalModalTitle">
       <div class="modal-card">
         <header class="modal-head">
-          <h2 id="journalModalTitle" class="panel-title">记一条成长日志</h2>
+          <h2 id="journalModalTitle" class="panel-title">记一条成长里程碑</h2>
           <button type="button" class="icon-btn" data-close-modal="journalModal" aria-label="关闭">✕</button>
         </header>
         <form id="journalForm" class="stack-form">
           <input type="hidden" id="journalEditId">
-          <div class="field-row two-col">
-            <label class="field-label">
-              <span>日期 *</span>
-              <input type="date" id="journalDate" class="text-input" required>
-            </label>
-            <label class="field-label">
-              <span>类型 *</span>
-              <select id="journalType" class="select-input">
-                <option value="里程碑">里程碑</option>
-                <option value="童言金句">童言金句</option>
-                <option value="日常记录">日常记录</option>
-              </select>
-            </label>
-          </div>
           <label class="field-label">
-            <span>标题 *</span>
-            <input type="text" id="journalTitle" class="text-input" placeholder="用一句话概括这件事" required maxlength="80">
+            <span>日期 *</span>
+            <input type="date" id="journalDate" class="text-input" required>
           </label>
           <label class="field-label">
-            <span>内容 *</span>
-            <textarea id="journalContent" class="text-input textarea-md" placeholder="记下当时的细节、对话或感受…" required maxlength="800"></textarea>
+            <span>里程碑标题 *</span>
+            <input type="text" id="journalTitle" class="text-input" placeholder="用一句话概括这次重要事件" required maxlength="80">
+          </label>
+          <label class="field-label">
+            <span>事件详情 *</span>
+            <textarea id="journalContent" class="text-input textarea-md" placeholder="记下当时的背景、过程或变化…" required maxlength="800"></textarea>
           </label>
           <div class="modal-footer">
             <button type="button" id="deleteJournalBtn" class="btn-danger hidden">删除</button>
@@ -489,11 +537,11 @@
       </div>
     </div>
 
-    <!-- 编辑基础档案、医疗警示与证件信息弹窗 -->
+    <!-- 编辑个人档案与证件弹窗 -->
     <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
       <div class="modal-card modal-lg">
         <header class="modal-head">
-          <h2 id="profileModalTitle" class="panel-title">编辑基础档案与证件信息</h2>
+          <h2 id="profileModalTitle" class="panel-title">编辑个人档案与证件信息</h2>
           <button type="button" class="icon-btn" data-close-modal="profileModal" aria-label="关闭">✕</button>
         </header>
         <form id="profileForm" class="stack-form">
@@ -527,6 +575,42 @@
             </label>
           </div>
 
+          <p class="form-section-label">证件与身份（加密存储，填入到期日自动提前 6 个月预警）</p>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国身份证号</span>
+              <input type="text" id="profIdNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>出生医学证明号</span>
+              <input type="text" id="profBirthCert" class="text-input mono-input" placeholder="选填" maxlength="32">
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国护照号</span>
+              <input type="text" id="profPassportNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>中国护照到期日</span>
+              <input type="date" id="profPassportExpiry" class="text-input">
+            </label>
+          </div>
+          <div class="field-row three-col">
+            <label class="field-label">
+              <span>新加坡 DP / PR 号</span>
+              <input type="text" id="profDpFin" class="text-input mono-input" placeholder="选填" maxlength="24">
+            </label>
+            <label class="field-label">
+              <span>准证到期日</span>
+              <input type="date" id="profDpExpiry" class="text-input">
+            </label>
+            <label class="field-label">
+              <span>计划申请 PR 时间</span>
+              <input type="text" id="profPrTarget" class="text-input" placeholder="YYYY-MM" maxlength="20">
+            </label>
+          </div>
+
           <p class="form-section-label">医疗速查</p>
           <div class="field-row two-col">
             <label class="field-label">
@@ -553,41 +637,22 @@
             </label>
           </div>
 
-          <p class="form-section-label">证件与身份（加密存储，填入到期日自动提前 6 个月预警）</p>
+          <p class="form-section-label">保险与紧急联系（选填）</p>
+          <label class="field-label">
+            <span>医疗 / 住院保险信息</span>
+            <input type="text" id="profInsurance" class="text-input" placeholder="如：保险公司、保单号或团险理赔方式" maxlength="160">
+          </label>
           <div class="field-row two-col">
             <label class="field-label">
-              <span>中国身份证号</span>
-              <input type="text" id="profIdNumber" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
+              <span>幼儿园 / 老师联系方式</span>
+              <input type="text" id="profSchoolContact" class="text-input" placeholder="学校前台电话或班主任联系" maxlength="100">
             </label>
             <label class="field-label">
-              <span>出生医学证明号</span>
-              <input type="text" id="profBirthCert" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
+              <span>紧急联系人</span>
+              <input type="text" id="profEmergencyContact" class="text-input" placeholder="如：备用联系人姓名与电话" maxlength="100">
             </label>
           </div>
-          <div class="field-row two-col">
-            <label class="field-label">
-              <span>中国护照号</span>
-              <input type="text" id="profPassportNumber" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
-            </label>
-            <label class="field-label">
-              <span>中国护照到期日</span>
-              <input type="date" id="profPassportExpiry" class="text-input">
-            </label>
-          </div>
-          <div class="field-row three-col">
-            <label class="field-label">
-              <span>新加坡 DP FIN</span>
-              <input type="text" id="profDpFin" class="text-input mono-input" placeholder="稍后填写" maxlength="24">
-            </label>
-            <label class="field-label">
-              <span>DP 到期日</span>
-              <input type="date" id="profDpExpiry" class="text-input">
-            </label>
-            <label class="field-label">
-              <span>计划申请 PR 时间</span>
-              <input type="text" id="profPrTarget" class="text-input" placeholder="YYYY-MM" maxlength="20">
-            </label>
-          </div>
+
           <label class="field-label">
             <span>其他档案备注</span>
             <textarea id="profNotes" class="text-input textarea-sm" maxlength="240"></textarea>
@@ -602,14 +667,14 @@
       </div>
     </div>
 
-    <!-- Obsidian 同步设置弹窗 -->
+    <!-- Obsidian 同步状态弹窗 -->
     <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
       <div class="modal-card">
         <header class="modal-head">
           <h2 id="syncModalTitle" class="panel-title">Obsidian 同步状态</h2>
           <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="关闭">✕</button>
         </header>
-        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。回写令牌现已由私人领域 <strong>Profile</strong> 统一管理，全站所有私人应用自动共享。</p>
+        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。回写令牌已由私人领域 <strong>Profile</strong> 统一管理，全站所有私人应用自动共享。</p>
         <div class="token-status" id="tokenStatus">正在读取统一回写令牌…</div>
         <div class="form-actions">
           <a href="/private/settings/" class="btn-primary">前往 Profile 管理回写令牌</a>

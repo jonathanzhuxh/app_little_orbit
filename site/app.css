@@ -1115,6 +1115,203 @@ code {
   border-radius: var(--radius-md);
 }
 
+.tab-badge-warn {
+  background: var(--warn);
+  color: #ffffff;
+}
+
+.search-box-wide {
+  width: min(380px, 100%);
+}
+
+/* ---------------- 个人档案：独立证件卡包 ---------------- */
+.subblock-heading {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.doc-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.doc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-card.is-warn { border-left: 3px solid var(--warn); }
+.doc-card.is-error { border-left: 3px solid var(--error); }
+
+.doc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.doc-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.doc-number-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.doc-number {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--heading);
+  letter-spacing: 0.02em;
+  word-break: break-all;
+}
+
+.doc-number.is-empty {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.copy-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.copy-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+.doc-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------------- 身高体重专页 KPI 行 ---------------- */
+.growth-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* ---------------- 疫苗接种：双标对照矩阵 ---------------- */
+.vaccine-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vaccine-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vaccine-card.is-done {
+  background: var(--surface);
+  border-left: 3px solid var(--ok);
+}
+
+.vaccine-card.is-action {
+  background: var(--surface);
+  border-left: 3px solid var(--warn);
+}
+
+.vaccine-card.is-upcoming {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+}
+
+.vaccine-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vaccine-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.vaccine-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--body);
+}
+
+.vaccine-rule-tag {
+  display: inline-block;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.vaccine-next-hint {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--heading);
+}
+
+.vaccine-card.is-done .vaccine-next-hint { color: var(--ok); }
+.vaccine-card.is-action .vaccine-next-hint { color: var(--warn); font-weight: 500; }
+
+.vaccine-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 /* ---------------- 移动端适配 (<= 820px, D-010 统一标准) ---------------- */
 @media (max-width: 820px) {
   .desktop-only { display: none !important; }
@@ -1174,6 +1371,9 @@ code {
 
   .overview-grid,
   .health-grid,
+  .doc-card-grid,
+  .growth-kpi-row,
+  .vaccine-matrix-grid,
   .two-col,
   .three-col {
     grid-template-columns: 1fr;
