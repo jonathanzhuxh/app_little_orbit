@@ -14,10 +14,10 @@
   --muted:          #64748b;
   --body:           #334155;
   --heading:        #0f172a;
-  --accent:         #0f766e;
-  --accent-hover:   #115e59;
-  --accent-soft:    #f0fdfa;
-  --warn:           #b45309;
+  --accent:         #b45309;
+  --accent-hover:   #92400e;
+  --accent-soft:    #fffbeb;
+  --warn:           #d97706;
   --warn-soft:      #fffbeb;
   --warn-border:    #fcd34d;
   --error:          #b91c1c;
@@ -55,7 +55,7 @@ body {
 }
 
 .hidden { display: none !important; }
-.private-project { --project-shell-z: 40; }
+.family-project { --project-shell-z: 40; }
 
 code {
   font-family: var(--font-mono);

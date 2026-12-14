@@ -1,19 +1,19 @@
-import { loadArchive } from '/private/envelope.js?v=6';
-import { clearSession, readSession } from '/private/session.js?v=1';
-import { accessPath } from '/private/routes.js?v=14';
-import { verifyContentKey } from '/private/vault.js?v=4';
-import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1';
-import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
+import { clearSession, readSession } from '/family/session.js?v=1';
+import { accessPath } from '/family/routes.js?v=1';
+import { deriveFamilyTokenKey, loadFamilyWriteToken, maskWriteToken } from '/family/write-token.js?v=1';
+import {
+  FamilyGitHubStore,
+  hydrateOrbitDb,
+  loadSqlJs,
+  parseJsonl,
+  queryRows,
+} from '/family/family-db.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
 import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=2';
 import { computeEducationMilestones, buildDecisionLights, buildDualCityTimeline } from './education-plan.js?v=2';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
-const LOCAL_DATA_KEY = 'little-orbit:data-v1';
-const META_OWNER = 'jonathanzhuxh';
-const META_REPO = 'meta_obsidian';
-const META_DIR = 'app/little_orbit';
 
 const authGate = document.getElementById('authGate');
 const orbitApp = document.getElementById('orbitApp');
@@ -21,6 +21,7 @@ const statusToast = document.getElementById('statusToast');
 const syncPill = document.getElementById('syncPill');
 const syncDot = document.getElementById('syncDot');
 const tokenStatus = document.getElementById('tokenStatus');
+const memberBadge = document.getElementById('memberBadge');
 
 const DEFAULT_PROFILE = {
   name: '',
@@ -82,13 +83,18 @@ let taskKindFilter = '';
 let taskSearch = '';
 let journalSearch = '';
 
-let patCryptoKey = null;
 let cachedPat = '';
+let currentMember = 'Z';
+let familyStore = null;
+let sqlJs = null;
+let sqliteDb = null;
+let orbitEvents = [];
+let pendingOrbitEvents = [];
 let standaloneLock = null;
 let toastTimer = null;
 
-const pendingSyncFiles = new Set();
 let syncInFlight = false;
+let syncQueued = false;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -287,28 +293,91 @@ function normalizeData(raw) {
   return { profile, tasks, measurements, medicalRecords, journal, education };
 }
 
-function saveLocalState() {
-  try {
-    localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify({ updatedAt: Date.now(), ...state }));
-  } catch {}
+function snakeToCamel(key) {
+  return String(key || '').replace(/_([a-z0-9])/g, (_, ch) => ch.toUpperCase());
 }
 
-function readLocalState() {
-  try {
-    const raw = localStorage.getItem(LOCAL_DATA_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
+function camelToSnake(key) {
+  return String(key || '').replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
+}
+
+function stateFromSqlite(db) {
+  const profile = { ...DEFAULT_PROFILE };
+  for (const row of queryRows(db, 'SELECT key, value FROM orbit_profile')) {
+    profile[snakeToCamel(row.key)] = row.value ?? '';
   }
+  const tasks = queryRows(db, 'SELECT * FROM orbit_tasks').map((r) => ({
+    id: r.id,
+    title: r.title,
+    kind: r.mode,
+    category: r.category,
+    dueDate: r.target_date,
+    recurrence: r.repeat_cycle,
+    stage: r.stage,
+    status: r.status,
+    lastDone: r.last_completed,
+    note: r.note,
+  }));
+  const measurements = queryRows(db, 'SELECT * FROM orbit_measurements').map((r) => ({
+    id: r.id,
+    date: r.record_date,
+    heightCm: r.height_cm,
+    weightKg: r.weight_kg,
+    note: r.note,
+  }));
+  const medicalRecords = queryRows(db, 'SELECT * FROM orbit_medical').map((r) => ({
+    id: r.id,
+    date: r.record_date,
+    type: r.record_type,
+    title: r.item,
+    clinic: r.clinic,
+    note: r.note,
+  }));
+  const journal = queryRows(db, 'SELECT * FROM orbit_journal').map((r) => ({
+    id: r.id,
+    date: r.record_date,
+    type: r.entry_type,
+    title: r.title,
+    content: r.content,
+  }));
+  const eduMeta = { ...DEFAULT_EDUCATION.meta };
+  for (const row of queryRows(db, 'SELECT key, value FROM orbit_education_meta')) {
+    eduMeta[snakeToCamel(row.key)] = row.value ?? '';
+  }
+  const schools = queryRows(db, 'SELECT * FROM orbit_schools').map((r) => ({
+    id: r.id,
+    city: r.city,
+    name: r.name,
+    type: r.school_type,
+    stage: r.stage,
+    area: r.area,
+    status: r.status,
+    note: r.note,
+  }));
+  return normalizeData({
+    profile,
+    tasks,
+    measurements,
+    medicalRecords,
+    journal,
+    education: { meta: eduMeta, schools },
+  });
 }
 
-/* ---------------- 统一回写状态与 Markdown 序列化 ---------------- */
-function updateSyncBadge() {
+function rehydrateFromOrbitEvents() {
+  if (!sqlJs) return;
+  if (sqliteDb) {
+    try { sqliteDb.close(); } catch {}
+  }
+  sqliteDb = hydrateOrbitDb(sqlJs, orbitEvents);
+  state = stateFromSqlite(sqliteDb);
+}
+
+/* ---------------- 家庭回写状态与 Markdown 导出 ---------------- */
+function updateSyncBadge(statusText = '') {
   const hasPat = Boolean(cachedPat);
   if (syncPill) {
-    syncPill.textContent = hasPat ? '已连 meta_obsidian' : '仅本地缓存';
+    syncPill.textContent = statusText || (hasPat ? '已连 meta_family' : '未配置令牌');
     syncPill.classList.toggle('connected', hasPat);
   }
   if (syncDot) {
@@ -316,8 +385,8 @@ function updateSyncBadge() {
   }
   if (tokenStatus) {
     tokenStatus.textContent = hasPat
-      ? `✓ 已启用 Profile 统一回写令牌（${maskWriteToken(cachedPat)}），增改将自动同步至 meta_obsidian`
-      : '未配置统一回写令牌（请点击下方按钮前往 Profile 保存一次，全站所有私人应用自动共享）';
+      ? `✓ 已启用家庭回写令牌（${maskWriteToken(cachedPat)}），增改将自动同步至 meta_family（成员 ${currentMember} 分片）`
+      : '未配置 meta_family 回写令牌（请前往家庭空间「账号与同步设置」配置一次，全家庭应用自动共享）';
     tokenStatus.classList.toggle('ok', hasPat);
   }
 }
@@ -368,7 +437,7 @@ function serializeProfileMd(p) {
     '',
     `# ${p.nickname || p.name || 'Little Orbit'} · 基础与健康档案`,
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。请通过上方 YAML Frontmatter 或手机 PWA 维护字段。',
+    '> 由 **Little Orbit**（`app_little_orbit`）基于 `meta_family` SQLite 账本导出。请通过上方 YAML Frontmatter 或手机 PWA 维护字段。',
     '',
     `- **姓名 / 小名**：${p.name || '待填'} / ${p.nickname || '待填'}`,
     `- **出生**：${p.birthday || '待填'}${p.birthTime ? ` ${p.birthTime}` : ''}${p.birthPlace ? `（${p.birthPlace}）` : ''}`,
@@ -390,7 +459,7 @@ function serializeTasksMd(tasks) {
     '',
     '# 待办与成长计划',
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。形态：`一次性` / `周期` / `路线图`；周期：`1m` / `3m` / `6m` / `12m`。',
+    '> 由 **Little Orbit**（`app_little_orbit`）基于 `meta_family` SQLite 账本导出。形态：`一次性` / `周期` / `路线图`；周期：`1m` / `3m` / `6m` / `12m`。',
     '',
     '| ID | 事项 | 形态 | 分类 | 目标日期 | 重复周期 | 阶段 | 状态 | 上次完成 | 备注 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -413,7 +482,7 @@ function serializeHealthMd(measurements, medicalRecords) {
     '',
     '# 体格与医疗记录',
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。',
+    '> 由 **Little Orbit**（`app_little_orbit`）基于 `meta_family` SQLite 账本导出。',
     '',
     '## 体格测量',
     '',
@@ -446,7 +515,7 @@ function serializeJournalMd(journal) {
     '',
     '# 成长里程碑日志',
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。仅记录关键成长里程碑事件。',
+    '> 由 **Little Orbit**（`app_little_orbit`）基于 `meta_family` SQLite 账本导出。仅记录关键成长里程碑事件。',
     '',
     '| ID | 日期 | 类型 | 标题 | 内容 |',
     '| --- | --- | --- | --- | --- |',
@@ -475,7 +544,7 @@ function serializeEducationMd(edu) {
     '',
     '# 教育与双城升学档案',
     '',
-    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。上方 YAML 记录留新/回沪核心策略与户籍租约状态，下方表格记录新加坡与上海目标学校及考察笔记。',
+    '> 由 **Little Orbit**（`app_little_orbit`）基于 `meta_family` SQLite 账本导出。上方 YAML 记录留新/回沪核心策略与户籍租约状态，下方表格记录新加坡与上海目标学校及考察笔记。',
     '',
     '## 目标学校与考察清单',
     '',
@@ -496,74 +565,179 @@ function serializeByKey(fileKey) {
   return { name: 'journal.md', content: serializeJournalMd(state.journal) };
 }
 
-function toBase64Utf8(str) {
-  const bytes = new TextEncoder().encode(str);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
+function diffTableEvents(entity, prevList, nextList, toRowData, nowIso) {
+  const events = [];
+  const prevMap = new Map(prevList.map((r) => [r.id, toRowData(r)]));
+  const nextMap = new Map(nextList.map((r) => [r.id, toRowData(r)]));
+
+  for (const [id, data] of nextMap.entries()) {
+    const prev = prevMap.get(id);
+    if (!prev || JSON.stringify(prev) !== JSON.stringify(data)) {
+      events.push({ entity, id, op: 'upsert', updated_at: nowIso, updated_by: currentMember, data });
+    }
+  }
+  for (const id of prevMap.keys()) {
+    if (!nextMap.has(id)) {
+      events.push({ entity, id, op: 'delete', updated_at: nowIso, updated_by: currentMember });
+    }
+  }
+  return events;
+}
+
+function diffKeyValueEvents(entity, prevObj, nextObj, nowIso) {
+  const events = [];
+  const keys = new Set([...Object.keys(prevObj || {}), ...Object.keys(nextObj || {})]);
+  for (const camelKey of keys) {
+    const prevVal = String(prevObj?.[camelKey] ?? '');
+    const nextVal = String(nextObj?.[camelKey] ?? '');
+    if (prevVal !== nextVal) {
+      events.push({
+        entity,
+        id: camelToSnake(camelKey),
+        op: 'upsert',
+        updated_at: nowIso,
+        updated_by: currentMember,
+        data: { value: nextVal },
+      });
+    }
+  }
+  return events;
+}
+
+function collectDomainDiffEvents(fileKeys) {
+  const prev = sqliteDb ? stateFromSqlite(sqliteDb) : normalizeData({});
+  const nowIso = new Date().toISOString();
+  const events = [];
+  const keys = new Set(Array.isArray(fileKeys) ? fileKeys : [fileKeys]);
+
+  if (keys.has('profile')) {
+    events.push(...diffKeyValueEvents('profile', prev.profile, state.profile, nowIso));
+  }
+  if (keys.has('tasks')) {
+    events.push(...diffTableEvents('task', prev.tasks, state.tasks, (t) => ({
+      title: t.title || '',
+      mode: t.kind || '一次性',
+      category: t.category || '',
+      target_date: t.dueDate || '',
+      repeat_cycle: t.recurrence || '',
+      stage: t.stage || '',
+      status: t.status || '待办',
+      last_completed: t.lastDone || '',
+      note: t.note || '',
+    }), nowIso));
+  }
+  if (keys.has('health')) {
+    events.push(...diffTableEvents('measurement', prev.measurements, state.measurements, (m) => ({
+      record_date: m.date || '',
+      height_cm: m.heightCm === '' || m.heightCm == null ? null : Number(m.heightCm),
+      weight_kg: m.weightKg === '' || m.weightKg == null ? null : Number(m.weightKg),
+      note: m.note || '',
+    }), nowIso));
+    events.push(...diffTableEvents('medical', prev.medicalRecords, state.medicalRecords, (r) => ({
+      record_date: r.date || '',
+      record_type: r.type || '',
+      item: r.title || '',
+      clinic: r.clinic || '',
+      note: r.note || '',
+    }), nowIso));
+  }
+  if (keys.has('journal')) {
+    events.push(...diffTableEvents('journal', prev.journal, state.journal, (j) => ({
+      record_date: j.date || '',
+      entry_type: j.type || '里程碑',
+      title: j.title || '',
+      content: j.content || '',
+    }), nowIso));
+  }
+  if (keys.has('education')) {
+    events.push(...diffKeyValueEvents('education_meta', prev.education.meta, state.education.meta, nowIso));
+    events.push(...diffTableEvents('school', prev.education.schools, state.education.schools, (s) => ({
+      city: s.city || '',
+      name: s.name || '',
+      school_type: s.type || '',
+      stage: s.stage || '',
+      area: s.area || '',
+      status: s.status || '',
+      note: s.note || '',
+    }), nowIso));
+  }
+  return events;
 }
 
 async function flushSyncQueue({ silent = false } = {}) {
-  if (!cachedPat || syncInFlight || pendingSyncFiles.size === 0) return;
+  if (!familyStore || !pendingOrbitEvents.length) return;
+  if (syncInFlight) {
+    syncQueued = true;
+    return;
+  }
   syncInFlight = true;
-  const batch = [...pendingSyncFiles];
-  pendingSyncFiles.clear();
-
-  if (!silent) showToast(`正在写回 meta_obsidian（${batch.map((k) => `${k}.md`).join(', ')}）…`);
+  const batch = pendingOrbitEvents.splice(0, pendingOrbitEvents.length);
+  updateSyncBadge('同步中…');
+  if (!silent) showToast('正在同步到 meta_family…');
   try {
-    const headers = {
-      Authorization: `Bearer ${cachedPat}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    };
-
-    for (const fileKey of batch) {
-      const { name, content } = serializeByKey(fileKey);
-      const apiUrl = `https://api.github.com/repos/${META_OWNER}/${META_REPO}/contents/${META_DIR}/${name}`;
-      let sha;
-      const getRes = await fetch(apiUrl, { headers, cache: 'no-store', credentials: 'omit' });
-      if (getRes.ok) {
-        const meta = await getRes.json();
-        sha = meta.sha;
-      } else if (getRes.status !== 404) {
-        throw new Error(`读取 ${name} 远端状态失败（HTTP ${getRes.status}）`);
-      }
-
-      const putRes = await fetch(apiUrl, {
-        method: 'PUT',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        credentials: 'omit',
-        body: JSON.stringify({
-          message: `chore(little-orbit): update ${name} (${new Date().toISOString().slice(0, 16)}Z)`,
-          content: toBase64Utf8(content),
-          branch: 'main',
-          ...(sha ? { sha } : {}),
-        }),
-      });
-      if (!putRes.ok) {
-        const errText = putRes.status === 403
-          ? '令牌缺少 meta_obsidian Contents 写权限（403）'
-          : `写回 ${name} 失败（HTTP ${putRes.status}）`;
-        throw new Error(errText);
-      }
-    }
-    showToast('已同步写回 meta_obsidian（将自动触发加密重建）', 'ok');
+    const shardPath = `little_orbit/events/orbit.${currentMember}.jsonl`;
+    await familyStore.upsertShardEvents(
+      shardPath,
+      batch,
+      `chore(little-orbit): ${currentMember} sync ${batch.length} event(s)`,
+      (r) => `${r.entity}:${r.id}`,
+    );
+    updateSyncBadge('已连 meta_family');
+    if (!silent) showToast('已同步到 meta_family', 'ok');
   } catch (err) {
-    showToast(err?.message || '写回 meta_obsidian 失败，已保留本地修改', 'error');
+    pendingOrbitEvents.unshift(...batch);
+    updateSyncBadge('同步失败');
+    showToast(err?.message || '同步到 meta_family 失败，请点击同步重试', 'error');
   } finally {
     syncInFlight = false;
-    if (pendingSyncFiles.size > 0) {
+    if (syncQueued || pendingOrbitEvents.length) {
+      syncQueued = false;
       flushSyncQueue({ silent: true });
     }
   }
 }
 
+async function loadFromCacheFirst() {
+  if (!familyStore) return false;
+  const cached = await familyStore.readCachedPrefix('little_orbit/events/');
+  if (!cached.length) return false;
+  try {
+    const evs = [];
+    for (const f of cached) {
+      if (f.path.endsWith('.jsonl')) evs.push(...parseJsonl(f.text, f.path));
+    }
+    orbitEvents = evs;
+    rehydrateFromOrbitEvents();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function syncFromRemote({ silent = false } = {}) {
+  if (!familyStore) return;
+  updateSyncBadge('拉取中…');
+  try {
+    orbitEvents = await familyStore.loadDomainShards('little_orbit/events');
+    rehydrateFromOrbitEvents();
+    renderAll();
+    updateSyncBadge('已连 meta_family');
+    if (!silent) showToast('已从 meta_family 拉取最新成长档案', 'ok');
+  } catch (err) {
+    updateSyncBadge('拉取失败');
+    if (!silent) showToast(err?.message || '拉取成长档案失败', 'error');
+  }
+}
+
 function persistAndSync(fileKeys, toastMsg = '', toastAction = null) {
-  saveLocalState();
+  const newEvents = collectDomainDiffEvents(fileKeys);
+  if (newEvents.length) {
+    orbitEvents.push(...newEvents);
+    pendingOrbitEvents.push(...newEvents);
+    rehydrateFromOrbitEvents();
+  }
   renderAll();
-  const keys = Array.isArray(fileKeys) ? fileKeys : [fileKeys];
-  if (cachedPat) {
-    for (const k of keys) pendingSyncFiles.add(k);
+  if (familyStore && pendingOrbitEvents.length) {
     if (toastAction && toastMsg) {
       showToast(toastMsg, 'ok', toastAction);
       flushSyncQueue({ silent: true });
@@ -1982,12 +2156,28 @@ function bindEvents() {
   });
 
   document.getElementById('syncAllNowBtn')?.addEventListener('click', () => {
-    if (!cachedPat) {
-      showToast('请先前往 Profile 保存统一回写令牌', 'error');
+    if (!familyStore) {
+      showToast('请先前往家庭设置配置 meta_family 回写令牌', 'error');
       return;
     }
-    ['profile', 'tasks', 'health', 'journal', 'education'].forEach((k) => pendingSyncFiles.add(k));
-    flushSyncQueue();
+    if (pendingOrbitEvents.length) flushSyncQueue();
+    else syncFromRemote({ silent: false });
+  });
+
+  document.getElementById('exportSqliteBtn')?.addEventListener('click', () => {
+    if (!sqliteDb) {
+      showToast('SQLite 尚未初始化', 'error');
+      return;
+    }
+    const bytes = sqliteDb.export();
+    const stamp = todayIso();
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/x-sqlite3' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `little-orbit-${stamp}.sqlite` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已导出 SQLite 数据库', 'ok');
   });
 
   document.getElementById('exportBundleBtn')?.addEventListener('click', () => {
@@ -2018,9 +2208,14 @@ async function startStandalone() {
     clearTimeout(timer);
     concealed = true;
     state = normalizeData({});
+    orbitEvents = [];
+    pendingOrbitEvents = [];
     cachedPat = '';
-    patCryptoKey = null;
-    pendingSyncFiles.clear();
+    familyStore = null;
+    if (sqliteDb) {
+      try { sqliteDb.close(); } catch {}
+      sqliteDb = null;
+    }
     orbitApp.classList.add('hidden');
     authGate.classList.remove('hidden');
     loading.classList.remove('hidden');
@@ -2033,13 +2228,6 @@ async function startStandalone() {
   });
 
   try {
-    const verify = async (key) => {
-      const local = readLocalVault();
-      if (local && (await verifyContentKey(local.vault, key))) return true;
-      const published = await readPublishedVault();
-      return Boolean(published && (await verifyContentKey(published, key)));
-    };
-
     standaloneLock = () => {
       clearSession();
       conceal();
@@ -2048,44 +2236,40 @@ async function startStandalone() {
 
     session = await readSession();
     if (concealed) return;
-    if (!session || !(await verify(session.rawKey)) || session.expires <= Date.now()) {
+    if (!session || session.expires <= Date.now()) {
       if (!concealed) standaloneLock();
       return;
     }
 
-    patCryptoKey = await deriveWriteTokenKey(session.rawKey);
-    const shared = await loadSharedWriteToken(patCryptoKey);
-    cachedPat = shared.token;
+    currentMember = session.member;
+    if (memberBadge) memberBadge.textContent = currentMember;
 
-    const opened = await loadArchive(session.rawKey, APP_ID, archiveBase);
-    if (concealed) return;
-
-    const localCache = readLocalState();
-    if (opened.status === 'ready') {
-      const remoteData = JSON.parse(opened.text);
-      const remoteTs = Date.parse(remoteData.updatedAt || '') || 0;
-      const localTs = Number(localCache?.updatedAt || 0);
-      const useLocal = Boolean(localCache && localTs > remoteTs);
-      state = normalizeData(useLocal ? localCache : remoteData);
-    } else if (localCache) {
-      state = normalizeData(localCache);
-      showToast('正在使用本机缓存（上传 orbit-key.json 并运行同步后即可跨设备读取）');
-    } else if (opened.status === 'missing-key') {
-      showError('尚未配置加密密钥。请在私人领域「Profile」中生成并上传 orbit-key.json 到 app_little_orbit 仓库。');
+    const familyTokenKey = await deriveFamilyTokenKey(session.rawKey);
+    const loadedToken = await loadFamilyWriteToken(familyTokenKey);
+    cachedPat = loadedToken.token || '';
+    if (!cachedPat) {
+      showError('尚未配置 meta_family 专属回写令牌。请先前往家庭空间「账号与同步设置」完成一次性配置。');
       return;
-    } else {
-      state = normalizeData({});
-      showToast('加密档案尚未发布，请前往 meta_obsidian 运行 sync-little-orbit 工作流。');
     }
 
+    familyStore = new FamilyGitHubStore(cachedPat, currentMember);
+    sqlJs = await loadSqlJs();
+    if (concealed) return;
+
+    const hasCache = await loadFromCacheFirst();
     authGate.classList.add('hidden');
     orbitApp.classList.remove('hidden');
     bindEvents();
-    renderAll();
     switchTab('overview');
+    if (hasCache) {
+      renderAll();
+      syncFromRemote({ silent: true });
+    } else {
+      await syncFromRemote({ silent: true });
+    }
     timer = setTimeout(standaloneLock, Math.max(0, session.expires - Date.now()));
-  } catch {
-    if (!concealed) showError('无法解密档案数据。请确认当前私人领域账号与 orbit-key.json 匹配。');
+  } catch (err) {
+    if (!concealed) showError(err?.message || '无法加载成长档案数据库，请检查家庭登录状态与回写令牌。');
   } finally {
     session?.rawKey.fill(0);
   }
