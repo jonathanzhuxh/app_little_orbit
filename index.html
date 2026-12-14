@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN" data-standalone="little-orbit">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Little Orbit">
+  <title>Little Orbit · Jonathan ZHU</title>
+  <link rel="manifest" href="manifest.webmanifest?v=1">
+  <link rel="icon" href="assets/favicon.ico?v=1" sizes="48x48">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=1">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=1">
+  <link rel="shortcut icon" href="assets/favicon.ico?v=1">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="./site/app.css?v=1">
+  <link rel="stylesheet" href="/private/project-shell.css?v=3">
+  <script type="module" src="./site/app.js?v=1"></script>
+</head>
+<body class="private-project">
+  <section id="authGate" aria-label="Little Orbit 身份验证">
+    <p id="appLoading" class="project-shell-loading" role="status">加载中</p>
+    <div class="auth-gate hidden" id="appError">
+      <div class="auth-card">
+        <h2 class="auth-title">Little Orbit</h2>
+        <p class="auth-desc" role="alert"></p>
+        <a href="/private/login/?next=little-orbit">前往私人登录</a>
+      </div>
+    </div>
+    <noscript>
+      <div class="auth-gate">
+        <div class="auth-card">
+          <h2 class="auth-title">Little Orbit</h2>
+          <p class="auth-desc">请启用 JavaScript 使用 Little Orbit。</p>
+          <a href="/private/login/?next=little-orbit">前往私人登录</a>
+        </div>
+      </div>
+    </noscript>
+  </section>
+
+  <div id="orbitApp" class="hidden">
+    <header class="project-shell-bar">
+      <div class="project-shell-identity">
+        <a class="project-shell-action project-shell-home" href="/private/" aria-label="返回私人主页" title="返回私人主页">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/>
+            <path d="M9 21v-7h6v7"/>
+          </svg>
+        </a>
+        <span class="project-shell-title">Little <b>Orbit</b></span>
+      </div>
+      <nav class="project-shell-tools" aria-label="Little Orbit 工具">
+        <button type="button" id="openSyncBtn" class="project-shell-action sync-trigger" title="Obsidian 同步设置">
+          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+          <span class="sync-label">同步</span>
+        </button>
+        <button type="button" id="quickAddBtn" class="project-shell-action primary-action">+ 新增</button>
+        <button type="button" id="lockBtn" class="project-shell-action">锁定</button>
+      </nav>
+    </header>
+
+    <nav class="subnav" id="orbitSubnav" aria-label="Little Orbit 栏目">
+      <div class="subnav-inner">
+        <div class="subnav-tabs" role="tablist">
+          <button type="button" class="subnav-tab active" role="tab" aria-selected="true" data-tab="overview">总览</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办计划 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="health">体格健康</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="journal">成长日志</button>
+        </div>
+        <span class="sync-pill desktop-only" id="syncPill">仅本地缓存</span>
+      </div>
+    </nav>
+
+    <main class="main-container">
+      <div id="statusToast" class="status-toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- 视图 1：总览看板 -->
+      <section class="view-section" id="view-overview" aria-label="总览看板">
+        <div class="hero-card" id="overviewHero"></div>
+        <div id="overviewAlertBanner"></div>
+        <div id="overviewDocWarnings"></div>
+
+        <div class="overview-grid">
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">近期与临期待办</h2>
+                <p class="panel-sub" id="overviewTaskMeta">按紧急程度与到期日排序</p>
+              </div>
+              <div class="card-head-actions">
+                <button type="button" class="btn-ghost" data-action="new-task">+ 待办</button>
+                <button type="button" class="btn-ghost" data-goto="tasks">全部 →</button>
+              </div>
+            </header>
+            <div id="overviewTaskList" class="compact-list"></div>
+          </section>
+
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">最新体格与健康</h2>
+                <p class="panel-sub">WHO 0–6 岁男童参考对照</p>
+              </div>
+              <div class="card-head-actions">
+                <button type="button" class="btn-ghost" data-action="new-measure">+ 测量</button>
+                <button type="button" class="btn-ghost" data-goto="health">详情 →</button>
+              </div>
+            </header>
+            <div id="overviewHealthBody"></div>
+          </section>
+        </div>
+
+        <section class="panel-card overview-journal-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">最近成长日志</h2>
+              <p class="panel-sub">重要里程碑与日常金句</p>
+            </div>
+            <div class="card-head-actions">
+              <button type="button" class="btn-ghost" data-action="new-journal">+ 记一条</button>
+              <button type="button" class="btn-ghost" data-goto="journal">时间轴 →</button>
+            </div>
+          </header>
+          <div id="overviewJournalList" class="timeline-compact"></div>
+        </section>
+      </section>
+
+      <!-- 视图 2：待办计划 -->
+      <section class="view-section hidden" id="view-tasks" aria-label="待办计划">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">待办与成长计划</h1>
+            <p class="section-subtitle" id="tasksStats">加载中…</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="new-task">+ 新增待办</button>
+        </header>
+
+        <div class="toolbar-row">
+          <div class="filter-group" id="taskKindFilters" aria-label="按任务形态筛选"></div>
+          <label class="search-box" for="taskSearchInput">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="taskSearchInput" placeholder="搜索事项、分类或阶段…" aria-label="搜索待办" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="taskGroupsContainer" class="task-groups"></div>
+      </section>
+
+      <!-- 视图 3：体格健康 -->
+      <section class="view-section hidden" id="view-health" aria-label="体格健康">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">体格曲线与健康档案</h1>
+            <p class="section-subtitle">支持按历史日期补录身高体重、维护医疗警示与证件到期信息。</p>
+          </div>
+          <div class="section-actions">
+            <button type="button" class="btn-secondary" data-action="edit-profile">编辑档案/证件</button>
+            <button type="button" class="btn-primary" data-action="new-measure">+ 记录身高体重</button>
+          </div>
+        </header>
+
+        <!-- 生长曲线面板 -->
+        <section class="panel-card chart-panel">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">生长趋势曲线（WHO 0–6 岁男童）</h2>
+              <p class="panel-sub" id="chartSummaryText">按测量日期自动换算月龄落点</p>
+            </div>
+            <div class="segmented-control" role="group" aria-label="切换曲线指标">
+              <button type="button" class="seg-btn active" data-chart-metric="height">身高 (cm)</button>
+              <button type="button" class="seg-btn" data-chart-metric="weight">体重 (kg)</button>
+            </div>
+          </header>
+          <div id="growthChartWrap" class="growth-chart-wrap"></div>
+          <div class="measure-table-wrap">
+            <div class="subhead-row">
+              <h3 class="subhead-title">体格测量记录（可补录过往历史）</h3>
+              <button type="button" class="btn-ghost" data-action="new-measure">+ 补录/新增</button>
+            </div>
+            <div id="measurementsList"></div>
+          </div>
+        </section>
+
+        <!-- 健康速查 + 证件信息双栏 -->
+        <div class="health-grid">
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">医疗速查卡</h2>
+                <p class="panel-sub">就医与配药前快速核对</p>
+              </div>
+              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
+            </header>
+            <div id="medicalProfileCard"></div>
+          </section>
+
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">证件与身份档案</h2>
+                <p class="panel-sub">全部端到端加密存储，填入到期日自动预警</p>
+              </div>
+              <button type="button" class="btn-ghost" data-action="edit-profile">填写/更新</button>
+            </header>
+            <div id="identityProfileCard"></div>
+          </section>
+        </div>
+
+        <!-- 疫苗与医疗记录 -->
+        <section class="panel-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">疫苗接种与体检就诊记录</h2>
+              <p class="panel-sub">疫苗、牙科、视力、常规体检与就诊用药留档</p>
+            </div>
+            <button type="button" class="btn-secondary" data-action="new-medical">+ 新增医疗记录</button>
+          </header>
+          <div id="medicalRecordsList"></div>
+        </section>
+      </section>
+
+      <!-- 视图 4：成长日志 -->
+      <section class="view-section hidden" id="view-journal" aria-label="成长日志">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">成长里程碑与日常金句</h1>
+            <p class="section-subtitle" id="journalStats">按时间轴记录每个珍贵阶段</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="new-journal">+ 记一条成长</button>
+        </header>
+
+        <div class="toolbar-row">
+          <div class="filter-group" id="journalTypeFilters" aria-label="按日志类型筛选"></div>
+          <label class="search-box" for="journalSearchInput">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="journalSearchInput" placeholder="搜索里程碑、金句或地点…" aria-label="搜索成长日志" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="journalTimeline" class="timeline-list"></div>
+      </section>
+    </main>
+
+    <!-- 快捷新增选择器 -->
+    <div id="quickAddModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
+      <div class="modal-card modal-sm">
+        <header class="modal-head">
+          <h2 id="quickAddTitle" class="panel-title">快速新增</h2>
+          <button type="button" class="icon-btn" data-close-modal="quickAddModal" aria-label="关闭">✕</button>
+        </header>
+        <div class="quick-pick-grid">
+          <button type="button" class="quick-pick-btn" data-quick-open="task">
+            <strong>新增待办 / 计划</strong>
+            <span>一次性事项、周期复查或远期路线图</span>
+          </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="measure">
+            <strong>记录身高 / 体重</strong>
+            <span>支持按历史日期补录，自动绘制 WHO 曲线</span>
+          </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="medical">
+            <strong>新增疫苗 / 医疗记录</strong>
+            <span>记录疫苗接种、牙科、视力或门诊用药</span>
+          </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="journal">
+            <strong>记一条成长日志</strong>
+            <span>重要里程碑、童言金句或日常趣事</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新增/编辑待办弹窗 -->
+    <div id="taskModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="taskModalTitle" class="panel-title">新增待办</h2>
+          <button type="button" class="icon-btn" data-close-modal="taskModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="taskForm" class="stack-form">
+          <input type="hidden" id="taskEditId">
+          <label class="field-label">
+            <span>事项名称 *</span>
+            <input type="text" id="taskTitle" class="text-input" placeholder="例如：年度常规体检、每半年牙科检查" required maxlength="80">
+          </label>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>任务形态 *</span>
+              <select id="taskKind" class="select-input">
+                <option value="一次性">一次性待办</option>
+                <option value="周期">周期性复发</option>
+                <option value="路线图">远期路线图</option>
+              </select>
+            </label>
+            <label class="field-label">
+              <span>分类 *</span>
+              <select id="taskCategory" class="select-input">
+                <option value="医疗疫苗">医疗疫苗</option>
+                <option value="体检牙视">体检牙视</option>
+                <option value="证件身份">证件身份</option>
+                <option value="教育升学">教育升学</option>
+                <option value="成长日常">成长日常</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>目标日期（可只填 YYYY-MM 或精确日期）</span>
+              <input type="text" id="taskDueDate" class="text-input" placeholder="YYYY-MM-DD 或 YYYY-MM" maxlength="16">
+            </label>
+            <label class="field-label">
+              <span>重复周期（周期任务生效）</span>
+              <select id="taskRecurrence" class="select-input">
+                <option value="">不重复</option>
+                <option value="1m">每月</option>
+                <option value="3m">每 3 个月</option>
+                <option value="6m">每 6 个月</option>
+                <option value="12m">每年</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>阶段标签</span>
+              <input type="text" id="taskStage" class="text-input" placeholder="例如：近期 / 2027 · N2 / 2029 · P1报名" maxlength="30">
+            </label>
+            <label class="field-label">
+              <span>当前状态</span>
+              <select id="taskStatus" class="select-input">
+                <option value="待办">待办</option>
+                <option value="已完成">已完成</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">
+            <span>备注</span>
+            <textarea id="taskNote" class="text-input textarea-sm" placeholder="预约电话、所需材料或注意事项（选填）" maxlength="240"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" id="deleteTaskBtn" class="btn-danger hidden">删除</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="taskModal">取消</button>
+              <button type="submit" class="btn-primary">保存</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 新增/编辑体格测量弹窗 -->
+    <div id="measureModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="measureModalTitle">
+      <div class="modal-card modal-sm">
+        <header class="modal-head">
+          <h2 id="measureModalTitle" class="panel-title">记录身高体重</h2>
+          <button type="button" class="icon-btn" data-close-modal="measureModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="measureForm" class="stack-form">
+          <input type="hidden" id="measureEditId">
+          <label class="field-label">
+            <span>测量日期 *（支持补录历史任意日期）</span>
+            <input type="date" id="measureDate" class="text-input" required>
+          </label>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>身高 (cm)</span>
+              <input type="number" id="measureHeight" class="text-input" min="30" max="200" step="0.1" placeholder="如 98.5">
+            </label>
+            <label class="field-label">
+              <span>体重 (kg)</span>
+              <input type="number" id="measureWeight" class="text-input" min="1" max="100" step="0.1" placeholder="如 15.0">
+            </label>
+          </div>
+          <label class="field-label">
+            <span>备注</span>
+            <input type="text" id="measureNote" class="text-input" placeholder="例如：三岁生日测量 / 1岁体检" maxlength="100">
+          </label>
+          <div class="modal-footer">
+            <button type="button" id="deleteMeasureBtn" class="btn-danger hidden">删除</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="measureModal">取消</button>
+              <button type="submit" class="btn-primary">保存</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 新增/编辑医疗记录弹窗 -->
+    <div id="medicalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="medicalModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="medicalModalTitle" class="panel-title">新增医疗记录</h2>
+          <button type="button" class="icon-btn" data-close-modal="medicalModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="medicalForm" class="stack-form">
+          <input type="hidden" id="medicalEditId">
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>日期 *</span>
+              <input type="date" id="medicalDate" class="text-input" required>
+            </label>
+            <label class="field-label">
+              <span>记录类型 *</span>
+              <select id="medicalType" class="select-input">
+                <option value="疫苗接种">疫苗接种</option>
+                <option value="体检">常规体检</option>
+                <option value="牙科">牙科检查</option>
+                <option value="视力">视力检查</option>
+                <option value="就诊用药">就诊与用药</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">
+            <span>项目名称 *</span>
+            <input type="text" id="medicalTitle" class="text-input" placeholder="例如：流感疫苗（2026 季）/ 半年例行牙科" required maxlength="80">
+          </label>
+          <label class="field-label">
+            <span>医院 / 诊所</span>
+            <input type="text" id="medicalClinic" class="text-input" placeholder="诊所或医院名称（选填）" maxlength="60">
+          </label>
+          <label class="field-label">
+            <span>结果 / 用药与医生建议</span>
+            <textarea id="medicalNote" class="text-input textarea-sm" placeholder="批次号、用药反应或下次复查建议（选填）" maxlength="240"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" id="deleteMedicalBtn" class="btn-danger hidden">删除</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="medicalModal">取消</button>
+              <button type="submit" class="btn-primary">保存</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 新增/编辑成长日志弹窗 -->
+    <div id="journalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="journalModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="journalModalTitle" class="panel-title">记一条成长日志</h2>
+          <button type="button" class="icon-btn" data-close-modal="journalModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="journalForm" class="stack-form">
+          <input type="hidden" id="journalEditId">
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>日期 *</span>
+              <input type="date" id="journalDate" class="text-input" required>
+            </label>
+            <label class="field-label">
+              <span>类型 *</span>
+              <select id="journalType" class="select-input">
+                <option value="里程碑">里程碑</option>
+                <option value="童言金句">童言金句</option>
+                <option value="日常记录">日常记录</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">
+            <span>标题 *</span>
+            <input type="text" id="journalTitle" class="text-input" placeholder="用一句话概括这件事" required maxlength="80">
+          </label>
+          <label class="field-label">
+            <span>内容 *</span>
+            <textarea id="journalContent" class="text-input textarea-md" placeholder="记下当时的细节、对话或感受…" required maxlength="800"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" id="deleteJournalBtn" class="btn-danger hidden">删除</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="journalModal">取消</button>
+              <button type="submit" class="btn-primary">保存</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 编辑基础档案、医疗警示与证件信息弹窗 -->
+    <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-card modal-lg">
+        <header class="modal-head">
+          <h2 id="profileModalTitle" class="panel-title">编辑基础档案与证件信息</h2>
+          <button type="button" class="icon-btn" data-close-modal="profileModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="profileForm" class="stack-form">
+          <p class="form-section-label">基础信息</p>
+          <div class="field-row three-col">
+            <label class="field-label">
+              <span>姓名</span>
+              <input type="text" id="profName" class="text-input" maxlength="30">
+            </label>
+            <label class="field-label">
+              <span>小名</span>
+              <input type="text" id="profNickname" class="text-input" maxlength="30">
+            </label>
+            <label class="field-label">
+              <span>出生日期</span>
+              <input type="date" id="profBirthday" class="text-input">
+            </label>
+          </div>
+          <div class="field-row three-col">
+            <label class="field-label">
+              <span>现居地</span>
+              <input type="text" id="profCity" class="text-input" maxlength="40">
+            </label>
+            <label class="field-label">
+              <span>幼儿园 / 学校</span>
+              <input type="text" id="profSchool" class="text-input" maxlength="60">
+            </label>
+            <label class="field-label">
+              <span>当前班级 / 年级</span>
+              <input type="text" id="profSchoolLevel" class="text-input" maxlength="24">
+            </label>
+          </div>
+
+          <p class="form-section-label">医疗速查</p>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>血型</span>
+              <input type="text" id="profBloodType" class="text-input" maxlength="20">
+            </label>
+            <label class="field-label">
+              <span>已知过敏史</span>
+              <input type="text" id="profAllergy" class="text-input" maxlength="100">
+            </label>
+          </div>
+          <label class="field-label">
+            <span>重要用药警示（总览红条置顶显示）</span>
+            <input type="text" id="profMedAlert" class="text-input" maxlength="160">
+          </label>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>常去社区诊所 / 儿科</span>
+              <input type="text" id="profPrimaryClinic" class="text-input" placeholder="诊所名称与电话（选填）" maxlength="80">
+            </label>
+            <label class="field-label">
+              <span>牙科 / 眼科诊所</span>
+              <input type="text" id="profDentalClinic" class="text-input" placeholder="牙科或眼科诊所（选填）" maxlength="80">
+            </label>
+          </div>
+
+          <p class="form-section-label">证件与身份（加密存储，填入到期日自动提前 6 个月预警）</p>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国身份证号</span>
+              <input type="text" id="profIdNumber" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>出生医学证明号</span>
+              <input type="text" id="profBirthCert" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国护照号</span>
+              <input type="text" id="profPassportNumber" class="text-input mono-input" placeholder="稍后填写" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>中国护照到期日</span>
+              <input type="date" id="profPassportExpiry" class="text-input">
+            </label>
+          </div>
+          <div class="field-row three-col">
+            <label class="field-label">
+              <span>新加坡 DP FIN</span>
+              <input type="text" id="profDpFin" class="text-input mono-input" placeholder="稍后填写" maxlength="24">
+            </label>
+            <label class="field-label">
+              <span>DP 到期日</span>
+              <input type="date" id="profDpExpiry" class="text-input">
+            </label>
+            <label class="field-label">
+              <span>计划申请 PR 时间</span>
+              <input type="text" id="profPrTarget" class="text-input" placeholder="YYYY-MM" maxlength="20">
+            </label>
+          </div>
+          <label class="field-label">
+            <span>其他档案备注</span>
+            <textarea id="profNotes" class="text-input textarea-sm" maxlength="240"></textarea>
+          </label>
+          <div class="modal-footer">
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="profileModal">取消</button>
+              <button type="submit" class="btn-primary">保存档案</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Obsidian 同步设置弹窗 -->
+    <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="syncModalTitle" class="panel-title">Obsidian 同步设置</h2>
+          <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="关闭">✕</button>
+        </header>
+        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。配置授权 <code>meta_obsidian</code>（Contents 读写）的 Fine-Grained PAT 后，手机端每次增改会自动回写对应的单个文件并触发加密重建。</p>
+        <div class="token-status" id="tokenStatus">未配置回写令牌</div>
+        <form id="tokenForm" class="stack-form">
+          <label class="field-label">
+            <span>GitHub Personal Access Token</span>
+            <input type="password" id="patInput" class="text-input" placeholder="github_pat_..." autocomplete="off" required>
+          </label>
+          <div class="form-actions">
+            <button type="submit" id="saveTokenBtn" class="btn-primary">验证并加密保存</button>
+            <button type="button" id="clearTokenBtn" class="btn-secondary">清除令牌</button>
+          </div>
+        </form>
+        <hr class="modal-divider">
+        <div class="form-actions">
+          <button type="button" id="syncAllNowBtn" class="btn-secondary">全量写回 meta_obsidian</button>
+          <button type="button" id="exportBundleBtn" class="btn-secondary">导出 4 个 Markdown</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
