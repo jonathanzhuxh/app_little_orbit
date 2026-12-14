@@ -6,7 +6,7 @@ import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1'
 import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
 import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=2';
-import { computeEducationMilestones, buildDecisionLights, buildDualCityTimeline } from './education-plan.js?v=1';
+import { computeEducationMilestones, buildDecisionLights, buildDualCityTimeline } from './education-plan.js?v=2';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
@@ -1223,7 +1223,7 @@ function renderEducationView() {
                   const statusCls =
                     s.status === '重点关注' || s.status === '保底对口'
                       ? 'badge-teal'
-                      : s.status === '已访校'
+                      : s.status === '在读中' || s.status === '已访校'
                         ? 'badge-ok'
                         : s.status === '已放弃'
                           ? 'badge-neutral'

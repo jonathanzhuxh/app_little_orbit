@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
   <link rel="stylesheet" href="./site/app.css?v=5">
   <link rel="stylesheet" href="/private/project-shell.css?v=3">
-  <script type="module" src="./site/app.js?v=6"></script>
+  <script type="module" src="./site/app.js?v=7"></script>
 </head>
 <body class="private-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -306,7 +306,7 @@
           <header class="card-head">
             <div>
               <h2 class="panel-title">目标学校与考察清单</h2>
-              <p class="panel-sub" id="schoolsCountText">记录新加坡政府/国际小学与上海对口学校的调研进度与考察笔记</p>
+              <p class="panel-sub" id="schoolsCountText">记录新加坡政府/私立小学与上海对口学校的调研进度与考察笔记</p>
             </div>
             <div class="card-head-actions">
               <div class="filter-group" id="schoolCityFilters" aria-label="按城市筛选学校"></div>
@@ -737,11 +737,11 @@
           </label>
           <label class="field-label">
             <span>新加坡 P1 报名主方案</span>
-            <input type="text" id="eduSgP1Strategy" class="text-input" placeholder="例如：PR 获批走 Phase 2B/2C；否则 Phase 3 + 国际校备选" maxlength="140">
+            <input type="text" id="eduSgP1Strategy" class="text-input" placeholder="例如：PR 获批走 Phase 2B/2C；否则 Phase 3 + 本地私立小学备选" maxlength="140">
           </label>
           <label class="field-label">
-            <span>国际 / 私立学校预算备注</span>
-            <input type="text" id="eduSgIntlBudget" class="text-input" placeholder="例如：可接受范围或年度学费参考" maxlength="120">
+            <span>私立小学预算备注（不考虑国际学校）</span>
+            <input type="text" id="eduSgIntlBudget" class="text-input" placeholder="例如：可接受学费范围与经济评估底线" maxlength="120">
           </label>
 
           <p class="form-section-label">上海回沪退路准备</p>
@@ -790,7 +790,7 @@
               <span>学校类型 *</span>
               <select id="schoolType" class="text-input">
                 <option value="政府公办">政府公办</option>
-                <option value="国际/私立">国际/私立</option>
+                <option value="私立小学">私立小学</option>
                 <option value="对口公办">对口公办</option>
                 <option value="民办双语">民办双语</option>
                 <option value="学前幼儿园">学前幼儿园</option>
@@ -799,7 +799,7 @@
           </div>
           <label class="field-label">
             <span>学校名称 *</span>
-            <input type="text" id="schoolName" class="text-input" required placeholder="例如：邻近 1km 政府小学 / 备选国际学校" maxlength="100">
+            <input type="text" id="schoolName" class="text-input" required placeholder="例如：邻近 1km 政府小学 / 备选本地私立小学" maxlength="100">
           </label>
           <div class="field-row three-col">
             <label class="field-label">
@@ -813,9 +813,11 @@
             <label class="field-label">
               <span>当前状态</span>
               <select id="schoolStatus" class="text-input">
+                <option value="在读中">在读中</option>
                 <option value="调研中">调研中</option>
                 <option value="重点关注">重点关注</option>
                 <option value="已访校">已访校</option>
+                <option value="备选">备选</option>
                 <option value="保底对口">保底对口</option>
                 <option value="已放弃">已放弃</option>
               </select>
