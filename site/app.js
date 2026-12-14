@@ -6,6 +6,7 @@ import { readLocalVault, readPublishedVault } from '/private/vault-store.js?v=1'
 import { deriveWriteTokenKey, loadSharedWriteToken, maskWriteToken } from '/private/write-token.js?v=1';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
 import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=2';
+import { computeEducationMilestones, buildDecisionLights, buildDualCityTimeline } from './education-plan.js?v=1';
 
 const archiveBase = new URL('../', import.meta.url);
 const APP_ID = 'little-orbit';
@@ -50,12 +51,25 @@ const DEFAULT_PROFILE = {
   notes: '',
 };
 
+const DEFAULT_EDUCATION = {
+  meta: {
+    sgIdentityStatus: '',
+    sgP1Strategy: '',
+    sgIntlBudget: '',
+    shHukouStatus: '',
+    shDistrictSchool: '',
+    shLeaseExpiry: '',
+  },
+  schools: [],
+};
+
 let state = {
   profile: { ...DEFAULT_PROFILE },
   tasks: [],
   measurements: [],
   medicalRecords: [],
   journal: [],
+  education: { meta: { ...DEFAULT_EDUCATION.meta }, schools: [] },
 };
 
 let activeTab = 'overview';
@@ -63,6 +77,7 @@ let chartMetric = 'height';
 let vaccineStatusFilter = 'all';
 let medicalTypeFilter = '';
 let medicalSearch = '';
+let schoolCityFilter = '';
 let taskKindFilter = '';
 let taskSearch = '';
 let journalSearch = '';
@@ -252,7 +267,24 @@ function normalizeData(raw) {
       }))
     : [];
 
-  return { profile, tasks, measurements, medicalRecords, journal };
+  const rawEdu = raw?.education && typeof raw.education === 'object' ? raw.education : {};
+  const education = {
+    meta: { ...DEFAULT_EDUCATION.meta, ...(rawEdu.meta && typeof rawEdu.meta === 'object' ? rawEdu.meta : {}) },
+    schools: Array.isArray(rawEdu.schools)
+      ? rawEdu.schools.map((s, idx) => ({
+          id: String(s?.id || `sch-${String(idx + 1).padStart(2, '0')}`),
+          city: String(s?.city || '新加坡').trim(),
+          name: String(s?.name || '未命名学校').trim(),
+          type: String(s?.type || '政府公办').trim(),
+          stage: String(s?.stage || '小学 P1').trim(),
+          area: String(s?.area || '').trim(),
+          status: String(s?.status || '调研中').trim(),
+          note: String(s?.note || '').trim(),
+        }))
+      : [],
+  };
+
+  return { profile, tasks, measurements, medicalRecords, journal, education };
 }
 
 function saveLocalState() {
@@ -425,10 +457,42 @@ function serializeJournalMd(journal) {
   return [...header, ...rows, ''].join('\n');
 }
 
+function serializeEducationMd(edu) {
+  const today = todayIso();
+  const m = edu?.meta || DEFAULT_EDUCATION.meta;
+  const schools = Array.isArray(edu?.schools) ? edu.schools : [];
+  const header = [
+    '---',
+    'title: Little Orbit 教育与双城升学',
+    `sg_identity_status: ${yamlStr(m.sgIdentityStatus)}`,
+    `sg_p1_strategy: ${yamlStr(m.sgP1Strategy)}`,
+    `sg_intl_budget: ${yamlStr(m.sgIntlBudget)}`,
+    `sh_hukou_status: ${yamlStr(m.shHukouStatus)}`,
+    `sh_district_school: ${yamlStr(m.shDistrictSchool)}`,
+    `sh_lease_expiry: ${yamlStr(m.shLeaseExpiry)}`,
+    `updated: ${today}`,
+    '---',
+    '',
+    '# 教育与双城升学档案',
+    '',
+    '> 由 **Little Orbit**（`app_little_orbit`）与 `meta_obsidian` 双向联动维护。上方 YAML 记录留新/回沪核心策略与户籍租约状态，下方表格记录新加坡与上海目标学校及考察笔记。',
+    '',
+    '## 目标学校与考察清单',
+    '',
+    '| ID | 城市 | 学校名称 | 类型 | 阶段 | 区域/距离 | 状态 | 备注 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  const rows = schools.map((s) =>
+    `| ${sanitizeCell(s.id)} | ${sanitizeCell(s.city)} | ${sanitizeCell(s.name)} | ${sanitizeCell(s.type)} | ${sanitizeCell(s.stage)} | ${sanitizeCell(s.area)} | ${sanitizeCell(s.status)} | ${sanitizeCell(s.note)} |`,
+  );
+  return [...header, ...rows, ''].join('\n');
+}
+
 function serializeByKey(fileKey) {
   if (fileKey === 'profile') return { name: 'profile.md', content: serializeProfileMd(state.profile) };
   if (fileKey === 'tasks') return { name: 'tasks.md', content: serializeTasksMd(state.tasks) };
   if (fileKey === 'health') return { name: 'health.md', content: serializeHealthMd(state.measurements, state.medicalRecords) };
+  if (fileKey === 'education') return { name: 'education.md', content: serializeEducationMd(state.education) };
   return { name: 'journal.md', content: serializeJournalMd(state.journal) };
 }
 
@@ -1020,7 +1084,172 @@ function renderVaccinesView() {
   }
 }
 
-/* ---------------- 视图 5：成长日志（纯里程碑） ---------------- */
+/* ---------------- 视图 5：教育升学（新加坡 × 上海双城时间表与决策） ---------------- */
+function renderEducationView() {
+  const p = state.profile;
+  const edu = state.education || { meta: { ...DEFAULT_EDUCATION.meta }, schools: [] };
+  const m = edu.meta || DEFAULT_EDUCATION.meta;
+  const milestones = computeEducationMilestones(p.birthday);
+  const sgP1Days = daysUntil(milestones.sgP1RegTarget);
+  const shP1Days = daysUntil(milestones.shP1RegTarget);
+
+  const curSchool = p.school ? `${p.school}${p.schoolLevel ? ` · ${p.schoolLevel}` : ''}` : '待在个人档案填写';
+  const idText = m.sgIdentityStatus || (p.prTargetDate ? `当前 DP（PR 目标 ${p.prTargetDate}）` : '待填写');
+  const shFallback = m.shHukouStatus || '待填写产证与户口状态';
+  const shLeaseSub = m.shLeaseExpiry ? `租约到期：${m.shLeaseExpiry}（回沪需提前 3–6 个月通知腾退）` : (m.shDistrictSchool ? `对口关注：${m.shDistrictSchool}` : '可在右上角补充对口校与租约到期日');
+
+  const summaryEl = document.getElementById('eduSummaryRow');
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">当前在读与身份</span>
+        <span class="edu-stat-val">${escapeHtml(curSchool)}</span>
+        <span class="edu-stat-sub">${escapeHtml(idText)}</span>
+      </div>
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">新加坡 P1 报名窗口</span>
+        <span class="edu-stat-val is-accent">${escapeHtml(milestones.sgP1RegTarget)}（${escapeHtml(formatCountdown(sgP1Days, milestones.sgP1RegTarget))}）</span>
+        <span class="edu-stat-sub">${milestones.sgP1EntryYear}-01 正式入读小一（P1）</span>
+      </div>
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">上海幼升小登记死线</span>
+        <span class="edu-stat-val is-warn">${escapeHtml(milestones.shP1RegTarget)}（${escapeHtml(formatCountdown(shP1Days, milestones.shP1RegTarget))}）</span>
+        <span class="edu-stat-sub">${milestones.shP1Year}-09 入学${milestones.hasBufferMonths ? ` · 比新加坡 P1 晚 ${milestones.hasBufferMonths} 个月` : ''}</span>
+      </div>
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">上海回沪退路底气</span>
+        <span class="edu-stat-val">${escapeHtml(shFallback)}</span>
+        <span class="edu-stat-sub">${escapeHtml(shLeaseSub)}</span>
+      </div>
+    `;
+  }
+
+  const lights = buildDecisionLights(milestones, p, m);
+  const decisionEl = document.getElementById('eduDecisionGrid');
+  if (decisionEl) {
+    decisionEl.innerHTML = lights
+      .map(
+        (card) => `
+      <article class="decision-card is-${escapeHtml(card.level)}">
+        <div class="decision-badge">${escapeHtml(card.badge)}</div>
+        <h3 class="decision-title">${escapeHtml(card.title)}</h3>
+        <div class="decision-subhead">判定条件</div>
+        <ul class="decision-list">
+          ${card.conditions.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
+        </ul>
+        <div class="decision-subhead">对应行动与时间死线</div>
+        <ul class="decision-list">
+          ${card.actions.map((a) => `<li>${escapeHtml(a)}</li>`).join('')}
+        </ul>
+      </article>
+    `,
+      )
+      .join('');
+  }
+
+  const timeline = buildDualCityTimeline(milestones);
+  const timelineEl = document.getElementById('eduTimelineList');
+  if (timelineEl) {
+    timelineEl.innerHTML = timeline
+      .map(
+        (row) => `
+      <article class="dual-row${row.isCurrent ? ' is-current' : ''}${row.isPast ? ' is-past' : ''}">
+        <div class="dual-row-head">
+          <span class="dual-year">${escapeHtml(row.yearLabel)}</span>
+          ${row.isCurrent ? '<span class="badge badge-teal">当前年份</span>' : row.isPast ? '<span class="badge badge-neutral">已过</span>' : ''}
+        </div>
+        <div class="dual-cols">
+          <div class="dual-col">
+            <span class="dual-city-tag">🇸🇬 新加坡（1 月自然年学制）</span>
+            <p class="dual-stage">${escapeHtml(row.sgStage)}</p>
+            <p class="dual-detail">${escapeHtml(row.sgDetail)}</p>
+          </div>
+          <div class="dual-col">
+            <span class="dual-city-tag is-sh">🇨🇳 上海（9 月学制）</span>
+            <p class="dual-stage">${escapeHtml(row.shStage)}</p>
+            <p class="dual-detail">${escapeHtml(row.shDetail)}</p>
+          </div>
+        </div>
+        <p class="dual-decision-note"><strong>当年决策重点：</strong>${escapeHtml(row.decisionNote)}</p>
+      </article>
+    `,
+      )
+      .join('');
+  }
+
+  const schools = Array.isArray(edu.schools) ? edu.schools : [];
+  const cityFilters = [
+    { key: '', label: `全部 (${schools.length})` },
+    { key: '新加坡', label: `新加坡 (${schools.filter((s) => s.city === '新加坡').length})` },
+    { key: '上海', label: `上海 (${schools.filter((s) => s.city === '上海').length})` },
+  ];
+  const filterEl = document.getElementById('schoolCityFilters');
+  if (filterEl) {
+    filterEl.innerHTML = cityFilters
+      .map(
+        (f) => `<button type="button" class="filter-chip${schoolCityFilter === f.key ? ' active' : ''}" data-school-filter="${escapeHtml(f.key)}">${escapeHtml(f.label)}</button>`,
+      )
+      .join('');
+  }
+
+  const filteredSchools = schools.filter((s) => !schoolCityFilter || s.city === schoolCityFilter);
+  const countEl = document.getElementById('schoolsCountText');
+  if (countEl) {
+    countEl.textContent = `共收录 ${schools.length} 所候选/保底学校${m.sgP1Strategy ? ` · 主策略：${m.sgP1Strategy}` : ''}`;
+  }
+
+  const schoolsEl = document.getElementById('schoolsList');
+  if (schoolsEl) {
+    if (filteredSchools.length === 0) {
+      schoolsEl.innerHTML = '<div class="empty-state">暂无匹配的目标学校，点击右上角「+ 添加目标学校」记录考察笔记。</div>';
+    } else {
+      schoolsEl.innerHTML = `
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>城市</th>
+                <th>学校名称</th>
+                <th>类型 / 阶段</th>
+                <th>区域 / 距离</th>
+                <th>状态</th>
+                <th>考察备注</th>
+                <th class="actions-col">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredSchools
+                .map((s) => {
+                  const statusCls =
+                    s.status === '重点关注' || s.status === '保底对口'
+                      ? 'badge-teal'
+                      : s.status === '已访校'
+                        ? 'badge-ok'
+                        : s.status === '已放弃'
+                          ? 'badge-neutral'
+                          : 'badge-info';
+                  return `
+                <tr>
+                  <td><span class="badge ${s.city === '新加坡' ? 'badge-teal' : 'badge-info'}">${escapeHtml(s.city)}</span></td>
+                  <td><strong>${escapeHtml(s.name)}</strong></td>
+                  <td>${escapeHtml(s.type)}${s.stage ? ` · ${escapeHtml(s.stage)}` : ''}</td>
+                  <td>${escapeHtml(s.area || '—')}</td>
+                  <td><span class="badge ${statusCls}">${escapeHtml(s.status)}</span></td>
+                  <td>${escapeHtml(s.note || '—')}</td>
+                  <td class="actions-col"><button type="button" class="btn-ghost btn-xs" data-edit-school="${escapeHtml(s.id)}">编辑</button></td>
+                </tr>
+              `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+  }
+}
+
+/* ---------------- 视图 6：成长日志（纯里程碑） ---------------- */
 function renderJournalCardHtml(entry, compact = false) {
   const ageTag = formatAgeLabel(state.profile.birthday, entry.date);
   return `
@@ -1057,7 +1286,7 @@ function renderJournalView() {
   }
 }
 
-/* ---------------- 视图 6：待办事项 ---------------- */
+/* ---------------- 视图 7：待办事项 ---------------- */
 function renderTaskCardHtml(task, meta, compact = false) {
   const isDone = task.status === '已完成';
   const cardCls = isDone
@@ -1177,6 +1406,7 @@ function renderAll() {
   renderProfileView();
   renderGrowthView();
   renderVaccinesView();
+  renderEducationView();
   renderJournalView();
   renderTasksView();
 }
@@ -1343,6 +1573,33 @@ function downloadTextFile(filename, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function openEduMetaModal() {
+  const m = state.education?.meta || DEFAULT_EDUCATION.meta;
+  document.getElementById('eduSgIdentity').value = m.sgIdentityStatus || '';
+  document.getElementById('eduSgP1Strategy').value = m.sgP1Strategy || '';
+  document.getElementById('eduSgIntlBudget').value = m.sgIntlBudget || '';
+  document.getElementById('eduShHukou').value = m.shHukouStatus || '';
+  document.getElementById('eduShDistrictSchool').value = m.shDistrictSchool || '';
+  document.getElementById('eduShLeaseExpiry').value = m.shLeaseExpiry || '';
+  openModal('eduMetaModal');
+}
+
+function openSchoolModal(schoolId = '') {
+  const schools = state.education?.schools || [];
+  const item = schoolId ? schools.find((s) => s.id === schoolId) : null;
+  document.getElementById('schoolModalTitle').textContent = item ? '编辑目标学校' : '添加目标学校';
+  document.getElementById('schoolEditId').value = item?.id || '';
+  document.getElementById('schoolCity').value = item?.city || '新加坡';
+  document.getElementById('schoolType').value = item?.type || '政府公办';
+  document.getElementById('schoolName').value = item?.name || '';
+  document.getElementById('schoolStage').value = item?.stage || '小学 P1';
+  document.getElementById('schoolArea').value = item?.area || '';
+  document.getElementById('schoolStatus').value = item?.status || '调研中';
+  document.getElementById('schoolNote').value = item?.note || '';
+  document.getElementById('deleteSchoolBtn').classList.toggle('hidden', !item);
+  openModal('schoolModal');
+}
+
 /* ---------------- 事件绑定 ---------------- */
 function bindEvents() {
   document.querySelectorAll('.subnav-tab').forEach((btn) => {
@@ -1391,6 +1648,8 @@ function bindEvents() {
       else if (act === 'new-medical') openMedicalModal();
       else if (act === 'new-journal') openJournalModal();
       else if (act === 'edit-profile') openProfileModal();
+      else if (act === 'edit-edu-meta') openEduMetaModal();
+      else if (act === 'new-school') openSchoolModal();
       return;
     }
 
@@ -1401,6 +1660,7 @@ function bindEvents() {
       if (target === 'task') openTaskModal();
       else if (target === 'measure') openMeasureModal();
       else if (target === 'medical') openMedicalModal();
+      else if (target === 'school') openSchoolModal();
       else if (target === 'journal') openJournalModal();
       return;
     }
@@ -1432,6 +1692,13 @@ function bindEvents() {
       return;
     }
 
+    const schoolFilterBtn = e.target.closest('[data-school-filter]');
+    if (schoolFilterBtn) {
+      schoolCityFilter = schoolFilterBtn.dataset.schoolFilter;
+      renderEducationView();
+      return;
+    }
+
     const taskFilterBtn = e.target.closest('[data-task-filter]');
     if (taskFilterBtn) {
       taskKindFilter = taskFilterBtn.dataset.taskFilter;
@@ -1460,6 +1727,12 @@ function bindEvents() {
     const editMedicalBtn = e.target.closest('[data-edit-medical]');
     if (editMedicalBtn) {
       openMedicalModal(editMedicalBtn.dataset.editMedical);
+      return;
+    }
+
+    const editSchoolBtn = e.target.closest('[data-edit-school]');
+    if (editSchoolBtn) {
+      openSchoolModal(editSchoolBtn.dataset.editSchool);
       return;
     }
 
@@ -1658,21 +1931,71 @@ function bindEvents() {
     persistAndSync('profile', '已保存个人档案与证件信息');
   });
 
+  // Education strategy / lease meta form
+  document.getElementById('eduMetaForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!state.education) state.education = { meta: { ...DEFAULT_EDUCATION.meta }, schools: [] };
+    state.education.meta = {
+      sgIdentityStatus: document.getElementById('eduSgIdentity').value.trim(),
+      sgP1Strategy: document.getElementById('eduSgP1Strategy').value.trim(),
+      sgIntlBudget: document.getElementById('eduSgIntlBudget').value.trim(),
+      shHukouStatus: document.getElementById('eduShHukou').value.trim(),
+      shDistrictSchool: document.getElementById('eduShDistrictSchool').value.trim(),
+      shLeaseExpiry: document.getElementById('eduShLeaseExpiry').value.trim(),
+    };
+    closeModal('eduMetaModal');
+    persistAndSync('education', '已保存升学策略与租约状态');
+  });
+
+  // Target school form
+  document.getElementById('schoolForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!state.education) state.education = { meta: { ...DEFAULT_EDUCATION.meta }, schools: [] };
+    const editId = document.getElementById('schoolEditId').value;
+    const record = {
+      id: editId || nextId('sch', state.education.schools),
+      city: document.getElementById('schoolCity').value,
+      name: document.getElementById('schoolName').value.trim(),
+      type: document.getElementById('schoolType').value,
+      stage: document.getElementById('schoolStage').value.trim(),
+      area: document.getElementById('schoolArea').value.trim(),
+      status: document.getElementById('schoolStatus').value,
+      note: document.getElementById('schoolNote').value.trim(),
+    };
+    if (!record.name) return;
+    if (editId) {
+      const idx = state.education.schools.findIndex((s) => s.id === editId);
+      if (idx >= 0) state.education.schools[idx] = record;
+    } else {
+      state.education.schools.push(record);
+    }
+    closeModal('schoolModal');
+    persistAndSync('education', editId ? '已更新目标学校' : '已添加目标学校');
+  });
+
+  document.getElementById('deleteSchoolBtn')?.addEventListener('click', () => {
+    const editId = document.getElementById('schoolEditId').value;
+    if (!editId || !state.education) return;
+    state.education.schools = state.education.schools.filter((s) => s.id !== editId);
+    closeModal('schoolModal');
+    persistAndSync('education', '已删除目标学校');
+  });
+
   document.getElementById('syncAllNowBtn')?.addEventListener('click', () => {
     if (!cachedPat) {
       showToast('请先前往 Profile 保存统一回写令牌', 'error');
       return;
     }
-    ['profile', 'tasks', 'health', 'journal'].forEach((k) => pendingSyncFiles.add(k));
+    ['profile', 'tasks', 'health', 'journal', 'education'].forEach((k) => pendingSyncFiles.add(k));
     flushSyncQueue();
   });
 
   document.getElementById('exportBundleBtn')?.addEventListener('click', () => {
-    for (const k of ['profile', 'tasks', 'health', 'journal']) {
+    for (const k of ['profile', 'tasks', 'health', 'journal', 'education']) {
       const { name, content } = serializeByKey(k);
       downloadTextFile(name, content);
     }
-    showToast('已导出 4 个 Markdown 文件', 'ok');
+    showToast('已导出 5 个 Markdown 文件', 'ok');
   });
 }
 

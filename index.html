@@ -22,9 +22,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="./site/app.css?v=4">
+  <link rel="stylesheet" href="./site/app.css?v=5">
   <link rel="stylesheet" href="/private/project-shell.css?v=3">
-  <script type="module" src="./site/app.js?v=5"></script>
+  <script type="module" src="./site/app.js?v=6"></script>
 </head>
 <body class="private-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -75,6 +75,7 @@
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="profile">个人档案</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="growth">身高体重</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="vaccines">疫苗接种 <span class="tab-badge tab-badge-warn hidden" id="vaccineActionBadge">0</span></button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="education">教育升学</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="journal">成长日志</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办事项 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
         </div>
@@ -266,7 +267,57 @@
         </section>
       </section>
 
-      <!-- 视图 5：成长日志（仅里程碑事件） -->
+      <!-- 视图 5：教育升学（新加坡 × 上海双城时间表与留新/回沪决策） -->
+      <section class="view-section hidden" id="view-education" aria-label="教育与双城升学">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">教育升学 · 新加坡 × 上海双城决策</h1>
+            <p class="section-subtitle" id="eduHeaderSubtitle">对照新加坡自然年学制与上海 9 月学制，清晰掌握留新底线、回沪死线与目标学校调研。</p>
+          </div>
+          <div class="card-head-actions">
+            <button type="button" class="btn-secondary" data-action="edit-edu-meta">编辑升学策略 / 租约</button>
+            <button type="button" class="btn-primary" data-action="new-school">+ 添加目标学校</button>
+          </div>
+        </header>
+
+        <div class="edu-summary-grid" id="eduSummaryRow"></div>
+
+        <section class="panel-card chart-panel">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">留新 vs 回沪 · 红绿灯决策底线</h2>
+              <p class="panel-sub">以 EP/PR 身份稳定性与家庭教育预算为核心判据，提前标出每一条撤退死线</p>
+            </div>
+          </header>
+          <div id="eduDecisionGrid" class="decision-grid"></div>
+        </section>
+
+        <section class="panel-card chart-panel">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">双城升学年度对照时间表（新加坡 × 上海）</h2>
+              <p class="panel-sub">根据出生日期自动推算两地学年节点，当前年份自动高亮</p>
+            </div>
+          </header>
+          <div id="eduTimelineList" class="dual-timeline"></div>
+        </section>
+
+        <section class="panel-card">
+          <header class="card-head">
+            <div>
+              <h2 class="panel-title">目标学校与考察清单</h2>
+              <p class="panel-sub" id="schoolsCountText">记录新加坡政府/国际小学与上海对口学校的调研进度与考察笔记</p>
+            </div>
+            <div class="card-head-actions">
+              <div class="filter-group" id="schoolCityFilters" aria-label="按城市筛选学校"></div>
+              <button type="button" class="btn-secondary" data-action="new-school">+ 添加学校</button>
+            </div>
+          </header>
+          <div id="schoolsList"></div>
+        </section>
+      </section>
+
+      <!-- 视图 6：成长日志（仅里程碑事件） -->
       <section class="view-section hidden" id="view-journal" aria-label="成长日志">
         <header class="section-head">
           <div>
@@ -289,7 +340,7 @@
         <div id="journalTimeline" class="timeline-list"></div>
       </section>
 
-      <!-- 视图 6：待办事项 -->
+      <!-- 视图 7：待办事项 -->
       <section class="view-section hidden" id="view-tasks" aria-label="待办事项">
         <header class="section-head">
           <div>
@@ -329,6 +380,10 @@
           <button type="button" class="quick-pick-btn" data-quick-open="medical">
             <strong>新增疫苗 / 医疗记录</strong>
             <span>疫苗接种自动更新新加坡/上海双标进度</span>
+          </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="school">
+            <strong>添加目标学校考察</strong>
+            <span>记录新加坡/上海候选学校与升学调研笔记</span>
           </button>
           <button type="button" class="quick-pick-btn" data-quick-open="journal">
             <strong>记一条成长里程碑</strong>
@@ -667,6 +722,120 @@
       </div>
     </div>
 
+    <!-- 编辑教育升学策略与上海退路状态弹窗 -->
+    <div id="eduMetaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="eduMetaModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="eduMetaModalTitle" class="panel-title">编辑升学策略与租约状态</h2>
+          <button type="button" class="icon-btn" data-close-modal="eduMetaModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="eduMetaForm" class="modal-form">
+          <p class="form-section-label">新加坡留新策略</p>
+          <label class="field-label">
+            <span>身份 / PR 进度说明</span>
+            <input type="text" id="eduSgIdentity" class="text-input" placeholder="例如：当前 DP，计划提交 PR" maxlength="100">
+          </label>
+          <label class="field-label">
+            <span>新加坡 P1 报名主方案</span>
+            <input type="text" id="eduSgP1Strategy" class="text-input" placeholder="例如：PR 获批走 Phase 2B/2C；否则 Phase 3 + 国际校备选" maxlength="140">
+          </label>
+          <label class="field-label">
+            <span>国际 / 私立学校预算备注</span>
+            <input type="text" id="eduSgIntlBudget" class="text-input" placeholder="例如：可接受范围或年度学费参考" maxlength="120">
+          </label>
+
+          <p class="form-section-label">上海回沪退路准备</p>
+          <label class="field-label">
+            <span>上海产证与户口状态</span>
+            <input type="text" id="eduShHukou" class="text-input" placeholder="例如：产证与户口已迁入，人户一致" maxlength="120">
+          </label>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>对口公办小学 / 学区</span>
+              <input type="text" id="eduShDistrictSchool" class="text-input" placeholder="选填，核实当年招生简章" maxlength="80">
+            </label>
+            <label class="field-label">
+              <span>上海房产租约到期日</span>
+              <input type="text" id="eduShLeaseExpiry" class="text-input" placeholder="YYYY-MM-DD 或 YYYY-MM（选填）" maxlength="32">
+            </label>
+          </div>
+          <div class="modal-footer">
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="eduMetaModal">取消</button>
+              <button type="submit" class="btn-primary">保存策略</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 新增/编辑目标学校弹窗 -->
+    <div id="schoolModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="schoolModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="schoolModalTitle" class="panel-title">添加目标学校</h2>
+          <button type="button" class="icon-btn" data-close-modal="schoolModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="schoolForm" class="modal-form">
+          <input type="hidden" id="schoolEditId">
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>城市 *</span>
+              <select id="schoolCity" class="text-input">
+                <option value="新加坡">新加坡</option>
+                <option value="上海">上海</option>
+              </select>
+            </label>
+            <label class="field-label">
+              <span>学校类型 *</span>
+              <select id="schoolType" class="text-input">
+                <option value="政府公办">政府公办</option>
+                <option value="国际/私立">国际/私立</option>
+                <option value="对口公办">对口公办</option>
+                <option value="民办双语">民办双语</option>
+                <option value="学前幼儿园">学前幼儿园</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">
+            <span>学校名称 *</span>
+            <input type="text" id="schoolName" class="text-input" required placeholder="例如：邻近 1km 政府小学 / 备选国际学校" maxlength="100">
+          </label>
+          <div class="field-row three-col">
+            <label class="field-label">
+              <span>阶段</span>
+              <input type="text" id="schoolStage" class="text-input" placeholder="小学 P1 / 幼儿园" maxlength="40">
+            </label>
+            <label class="field-label">
+              <span>区域 / 距离</span>
+              <input type="text" id="schoolArea" class="text-input" placeholder="如：1km 内 / 对口片区" maxlength="60">
+            </label>
+            <label class="field-label">
+              <span>当前状态</span>
+              <select id="schoolStatus" class="text-input">
+                <option value="调研中">调研中</option>
+                <option value="重点关注">重点关注</option>
+                <option value="已访校">已访校</option>
+                <option value="保底对口">保底对口</option>
+                <option value="已放弃">已放弃</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label">
+            <span>考察笔记与报名要点</span>
+            <textarea id="schoolNote" class="text-input textarea-sm" placeholder="记录 Phase 2C 抽签率、双语课程、学费、通勤或招生简章核实要点" maxlength="260"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" id="deleteSchoolBtn" class="btn-danger hidden">删除学校</button>
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="schoolModal">取消</button>
+              <button type="submit" class="btn-primary">保存学校</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- Obsidian 同步状态弹窗 -->
     <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
       <div class="modal-card">
@@ -674,7 +843,7 @@
           <h2 id="syncModalTitle" class="panel-title">Obsidian 同步状态</h2>
           <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="关闭">✕</button>
         </header>
-        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 4 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code>）。回写令牌已由私人领域 <strong>Profile</strong> 统一管理，全站所有私人应用自动共享。</p>
+        <p class="panel-desc">数据明文存储在 <code>meta_obsidian/app/little_orbit/</code> 下的 5 个 Markdown 文件（<code>profile.md</code> / <code>tasks.md</code> / <code>health.md</code> / <code>journal.md</code> / <code>education.md</code>）。回写令牌已由私人领域 <strong>Profile</strong> 统一管理，全站所有私人应用自动共享。</p>
         <div class="token-status" id="tokenStatus">正在读取统一回写令牌…</div>
         <div class="form-actions">
           <a href="/private/settings/" class="btn-primary">前往 Profile 管理回写令牌</a>
@@ -682,7 +851,7 @@
         <hr class="modal-divider">
         <div class="form-actions">
           <button type="button" id="syncAllNowBtn" class="btn-secondary">全量写回 meta_obsidian</button>
-          <button type="button" id="exportBundleBtn" class="btn-secondary">导出 4 个 Markdown</button>
+          <button type="button" id="exportBundleBtn" class="btn-secondary">导出 5 个 Markdown</button>
         </div>
       </div>
     </div>
