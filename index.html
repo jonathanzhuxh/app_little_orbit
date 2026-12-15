@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="theme-color" content="#b45309">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -19,12 +19,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=2">
   <link rel="shortcut icon" href="assets/favicon.ico?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=2">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="./site/app.css?v=6">
+  <link rel="stylesheet" href="./site/app.css?v=7">
   <link rel="stylesheet" href="/family/family-shell.css?v=1">
-  <script type="module" src="./site/app.js?v=8"></script>
+  <script type="module" src="./site/app.js?v=9"></script>
 </head>
 <body class="family-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
@@ -60,10 +57,6 @@
         <span class="project-shell-member" id="memberBadge" title="当前登录成员"></span>
       </div>
       <nav class="project-shell-tools" aria-label="Little Orbit 工具">
-        <button type="button" id="openSyncBtn" class="project-shell-action sync-trigger" title="家庭数据同步状态">
-          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
-          <span class="sync-label">同步</span>
-        </button>
         <button type="button" id="quickAddBtn" class="project-shell-action primary-action">+ 新增</button>
         <button type="button" id="lockBtn" class="project-shell-action">锁定</button>
       </nav>
@@ -79,6 +72,7 @@
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="education">教育升学</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="journal">成长日志</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办事项 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="archive">档案管理</button>
         </div>
         <span class="sync-pill desktop-only" id="syncPill">仅本地缓存</span>
       </div>
@@ -143,12 +137,14 @@
         <header class="section-head">
           <div>
             <h1 class="section-title">个人档案与证件速查</h1>
-            <p class="section-subtitle">所有证件号与医疗警示均端到端加密存储，支持一键复制与到期预警。</p>
+            <p class="section-subtitle">所有证件号与医疗警示均端到端加密存储，支持一键复制与到期预警；点击各区块右上角即可独立编辑。</p>
           </div>
-          <button type="button" class="btn-primary" data-action="edit-profile">编辑档案 / 证件</button>
         </header>
 
-        <h2 class="subblock-heading">证件卡包（点击号码右侧一键复制）</h2>
+        <div class="subblock-head">
+          <h2 class="subblock-heading">证件卡包（点击号码右侧一键复制）</h2>
+          <button type="button" class="btn-ghost" data-action="edit-docs">编辑证件</button>
+        </div>
         <div id="profileDocsGrid" class="doc-card-grid"></div>
 
         <div class="health-grid">
@@ -158,7 +154,7 @@
                 <h2 class="panel-title">基础信息与就学</h2>
                 <p class="panel-sub">出生记录、现居地与当前学校</p>
               </div>
-              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
+              <button type="button" class="btn-ghost" data-action="edit-basic">编辑</button>
             </header>
             <div id="basicProfileCard"></div>
           </section>
@@ -169,7 +165,7 @@
                 <h2 class="panel-title">医疗速查与诊所</h2>
                 <p class="panel-sub">就医与开药前快速核对</p>
               </div>
-              <button type="button" class="btn-ghost" data-action="edit-profile">编辑</button>
+              <button type="button" class="btn-ghost" data-action="edit-medical-profile">编辑</button>
             </header>
             <div id="medicalProfileCard"></div>
           </section>
@@ -181,7 +177,7 @@
               <h2 class="panel-title">保险与紧急联系（选填）</h2>
               <p class="panel-sub">方便临时就诊、理赔或联系学校时快速翻找</p>
             </div>
-            <button type="button" class="btn-ghost" data-action="edit-profile">补充/编辑</button>
+            <button type="button" class="btn-ghost" data-action="edit-contact">补充/编辑</button>
           </header>
           <div id="contactProfileCard"></div>
         </section>
@@ -363,6 +359,47 @@
         </div>
 
         <div id="taskGroupsContainer" class="task-groups"></div>
+      </section>
+
+      <!-- 视图 8：档案管理 -->
+      <section class="view-section hidden" id="view-archive" aria-label="档案管理">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">档案管理与家庭同步</h1>
+            <p class="section-subtitle">成长数据按成员分片存储在 <code>meta_family/little_orbit/events/</code>，本地使用 SQLite WASM 实时水合并自动归档为 <code>db/family.sqlite</code>。</p>
+          </div>
+        </header>
+
+        <div class="sync-grid">
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">家庭仓库回写令牌</h2>
+                <p class="panel-sub">由家庭空间账号与同步设置统一管理</p>
+              </div>
+            </header>
+            <p class="panel-desc">Z &amp; S 家庭应用的 GitHub 回写令牌已统一收口到家庭空间<strong>账号与同步设置</strong>管理（严格仅授权 <code>meta_family</code> 单仓库）。</p>
+            <div class="token-status" id="tokenStatus">正在读取家庭回写令牌…</div>
+            <div class="form-actions">
+              <a href="/family/settings/" class="btn-primary">前往家庭设置管理令牌</a>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <header class="card-head">
+              <div>
+                <h2 class="panel-title">手动同步与备份导出</h2>
+                <p class="panel-sub">拉取最新档案或导出本地离线副本</p>
+              </div>
+            </header>
+            <p class="panel-desc">支持从 <code>meta_family</code> 拉取另一位成员的最新成长记录改动，或导出标准 SQLite 数据库 / 5 份 Markdown 备份。</p>
+            <div class="form-actions">
+              <button type="button" id="syncAllNowBtn" class="btn-primary">立即拉取最新档案</button>
+              <button type="button" id="exportSqliteBtn" class="btn-secondary">导出 SQLite</button>
+              <button type="button" id="exportBundleBtn" class="btn-secondary">导出 5 个 Markdown</button>
+            </div>
+          </section>
+        </div>
       </section>
     </main>
 
@@ -593,15 +630,67 @@
       </div>
     </div>
 
-    <!-- 编辑个人档案与证件弹窗 -->
-    <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
-      <div class="modal-card modal-lg">
+    <!-- 编辑证件卡包弹窗 -->
+    <div id="docsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle">
+      <div class="modal-card">
         <header class="modal-head">
-          <h2 id="profileModalTitle" class="panel-title">编辑个人档案与证件信息</h2>
-          <button type="button" class="icon-btn" data-close-modal="profileModal" aria-label="关闭">✕</button>
+          <h2 id="docsModalTitle" class="panel-title">编辑证件卡包</h2>
+          <button type="button" class="icon-btn" data-close-modal="docsModal" aria-label="关闭">✕</button>
         </header>
-        <form id="profileForm" class="stack-form">
-          <p class="form-section-label">基础信息</p>
+        <form id="docsForm" class="stack-form">
+          <p class="form-section-label">证件号与到期日（填入到期日自动提前 6 个月提醒换发 / 续签）</p>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国身份证号</span>
+              <input type="text" id="profIdNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>身份证到期日</span>
+              <input type="date" id="profIdExpiry" class="text-input">
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>中国护照号</span>
+              <input type="text" id="profPassportNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
+            </label>
+            <label class="field-label">
+              <span>中国护照到期日</span>
+              <input type="date" id="profPassportExpiry" class="text-input">
+            </label>
+          </div>
+          <div class="field-row two-col">
+            <label class="field-label">
+              <span>新加坡 DP / PR 号</span>
+              <input type="text" id="profDpFin" class="text-input mono-input" placeholder="选填" maxlength="24">
+            </label>
+            <label class="field-label">
+              <span>准证到期日</span>
+              <input type="date" id="profDpExpiry" class="text-input">
+            </label>
+          </div>
+          <label class="field-label">
+            <span>出生医学证明号</span>
+            <input type="text" id="profBirthCert" class="text-input mono-input" placeholder="选填" maxlength="32">
+          </label>
+          <div class="modal-footer">
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="docsModal">取消</button>
+              <button type="submit" class="btn-primary">保存证件</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 编辑基础信息与就学弹窗 -->
+    <div id="basicModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="basicModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="basicModalTitle" class="panel-title">编辑基础信息与就学</h2>
+          <button type="button" class="icon-btn" data-close-modal="basicModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="basicForm" class="stack-form">
           <div class="field-row three-col">
             <label class="field-label">
               <span>姓名</span>
@@ -630,44 +719,32 @@
               <input type="text" id="profSchoolLevel" class="text-input" maxlength="24">
             </label>
           </div>
+          <label class="field-label">
+            <span>计划申请 PR 时间</span>
+            <input type="text" id="profPrTarget" class="text-input" placeholder="YYYY-MM" maxlength="20">
+          </label>
+          <label class="field-label">
+            <span>其他档案备注</span>
+            <textarea id="profNotes" class="text-input textarea-sm" maxlength="240"></textarea>
+          </label>
+          <div class="modal-footer">
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="basicModal">取消</button>
+              <button type="submit" class="btn-primary">保存基础信息</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
 
-          <p class="form-section-label">证件与身份（加密存储，填入到期日自动提前 6 个月预警）</p>
-          <div class="field-row two-col">
-            <label class="field-label">
-              <span>中国身份证号</span>
-              <input type="text" id="profIdNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
-            </label>
-            <label class="field-label">
-              <span>出生医学证明号</span>
-              <input type="text" id="profBirthCert" class="text-input mono-input" placeholder="选填" maxlength="32">
-            </label>
-          </div>
-          <div class="field-row two-col">
-            <label class="field-label">
-              <span>中国护照号</span>
-              <input type="text" id="profPassportNumber" class="text-input mono-input" placeholder="选填" maxlength="32">
-            </label>
-            <label class="field-label">
-              <span>中国护照到期日</span>
-              <input type="date" id="profPassportExpiry" class="text-input">
-            </label>
-          </div>
-          <div class="field-row three-col">
-            <label class="field-label">
-              <span>新加坡 DP / PR 号</span>
-              <input type="text" id="profDpFin" class="text-input mono-input" placeholder="选填" maxlength="24">
-            </label>
-            <label class="field-label">
-              <span>准证到期日</span>
-              <input type="date" id="profDpExpiry" class="text-input">
-            </label>
-            <label class="field-label">
-              <span>计划申请 PR 时间</span>
-              <input type="text" id="profPrTarget" class="text-input" placeholder="YYYY-MM" maxlength="20">
-            </label>
-          </div>
-
-          <p class="form-section-label">医疗速查</p>
+    <!-- 编辑医疗速查与诊所弹窗 -->
+    <div id="medProfileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="medProfileModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="medProfileModalTitle" class="panel-title">编辑医疗速查与诊所</h2>
+          <button type="button" class="icon-btn" data-close-modal="medProfileModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="medProfileForm" class="stack-form">
           <div class="field-row two-col">
             <label class="field-label">
               <span>血型</span>
@@ -692,8 +769,24 @@
               <input type="text" id="profDentalClinic" class="text-input" placeholder="牙科或眼科诊所（选填）" maxlength="80">
             </label>
           </div>
+          <div class="modal-footer">
+            <div class="modal-footer-right">
+              <button type="button" class="btn-secondary" data-close-modal="medProfileModal">取消</button>
+              <button type="submit" class="btn-primary">保存医疗信息</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
 
-          <p class="form-section-label">保险与紧急联系（选填）</p>
+    <!-- 编辑保险与紧急联系弹窗 -->
+    <div id="contactModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+      <div class="modal-card">
+        <header class="modal-head">
+          <h2 id="contactModalTitle" class="panel-title">编辑保险与紧急联系</h2>
+          <button type="button" class="icon-btn" data-close-modal="contactModal" aria-label="关闭">✕</button>
+        </header>
+        <form id="contactForm" class="stack-form">
           <label class="field-label">
             <span>医疗 / 住院保险信息</span>
             <input type="text" id="profInsurance" class="text-input" placeholder="如：保险公司、保单号或团险理赔方式" maxlength="160">
@@ -708,15 +801,10 @@
               <input type="text" id="profEmergencyContact" class="text-input" placeholder="如：备用联系人姓名与电话" maxlength="100">
             </label>
           </div>
-
-          <label class="field-label">
-            <span>其他档案备注</span>
-            <textarea id="profNotes" class="text-input textarea-sm" maxlength="240"></textarea>
-          </label>
           <div class="modal-footer">
             <div class="modal-footer-right">
-              <button type="button" class="btn-secondary" data-close-modal="profileModal">取消</button>
-              <button type="submit" class="btn-primary">保存档案</button>
+              <button type="button" class="btn-secondary" data-close-modal="contactModal">取消</button>
+              <button type="submit" class="btn-primary">保存联系信息</button>
             </div>
           </div>
         </form>
@@ -839,26 +927,6 @@
       </div>
     </div>
 
-    <!-- 家庭数据同步状态弹窗 -->
-    <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
-      <div class="modal-card">
-        <header class="modal-head">
-          <h2 id="syncModalTitle" class="panel-title">家庭数据同步与备份</h2>
-          <button type="button" class="icon-btn" data-close-modal="syncModal" aria-label="关闭">✕</button>
-        </header>
-        <p class="panel-desc">成长数据按成员分片存储在 <code>meta_family/little_orbit/events/</code>，本地使用 SQLite WASM 实时水合并自动归档为 <code>db/family.sqlite</code>。回写令牌已由家庭空间<strong>账号与同步设置</strong>统一管理。</p>
-        <div class="token-status" id="tokenStatus">正在读取家庭回写令牌…</div>
-        <div class="form-actions">
-          <a href="/family/settings/" class="btn-primary">前往家庭设置管理令牌</a>
-        </div>
-        <hr class="modal-divider">
-        <div class="form-actions">
-          <button type="button" id="syncAllNowBtn" class="btn-secondary">立即拉取最新档案</button>
-          <button type="button" id="exportSqliteBtn" class="btn-secondary">导出 SQLite</button>
-          <button type="button" id="exportBundleBtn" class="btn-secondary">导出 5 个 Markdown</button>
-        </div>
-      </div>
-    </div>
   </div>
 </body>
 </html>

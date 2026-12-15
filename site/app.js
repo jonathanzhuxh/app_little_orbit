@@ -19,7 +19,6 @@ const authGate = document.getElementById('authGate');
 const orbitApp = document.getElementById('orbitApp');
 const statusToast = document.getElementById('statusToast');
 const syncPill = document.getElementById('syncPill');
-const syncDot = document.getElementById('syncDot');
 const tokenStatus = document.getElementById('tokenStatus');
 const memberBadge = document.getElementById('memberBadge');
 
@@ -40,6 +39,7 @@ const DEFAULT_PROFILE = {
   primaryClinic: '',
   dentalClinic: '',
   idNumber: '',
+  idExpiry: '',
   birthCertNumber: '',
   passportNumber: '',
   passportExpiry: '',
@@ -380,9 +380,6 @@ function updateSyncBadge(statusText = '') {
     syncPill.textContent = statusText || (hasPat ? '已连 meta_family' : '未配置令牌');
     syncPill.classList.toggle('connected', hasPat);
   }
-  if (syncDot) {
-    syncDot.classList.toggle('connected', hasPat);
-  }
   if (tokenStatus) {
     tokenStatus.textContent = hasPat
       ? `✓ 已启用家庭回写令牌（${maskWriteToken(cachedPat)}），增改将自动同步至 meta_family（成员 ${currentMember} 分片）`
@@ -422,6 +419,7 @@ function serializeProfileMd(p) {
     `primary_clinic: ${yamlStr(p.primaryClinic)}`,
     `dental_clinic: ${yamlStr(p.dentalClinic)}`,
     `id_number: ${yamlStr(p.idNumber)}`,
+    `id_expiry: ${yamlStr(p.idExpiry)}`,
     `birth_cert_number: ${yamlStr(p.birthCertNumber)}`,
     `passport_number: ${yamlStr(p.passportNumber)}`,
     `passport_expiry: ${yamlStr(p.passportExpiry)}`,
@@ -761,7 +759,7 @@ function classifyTask(task) {
 
 function getDocumentWarnings() {
   const warnings = [];
-  const check = (label, expiry) => {
+  const check = (label, expiry, actionLabel = '续签') => {
     if (!expiry) return;
     const d = daysUntil(expiry);
     if (d == null) return;
@@ -771,12 +769,13 @@ function getDocumentWarnings() {
         expiry,
         days: d,
         level: d <= 60 ? 'is-medical' : 'is-warn',
-        text: d < 0 ? `${label}已于 ${expiry} 过期（逾期 ${Math.abs(d)} 天）` : `${label}将于 ${expiry} 到期（剩余 ${d} 天，建议提前半年办理续签）`,
+        text: d < 0 ? `${label}已于 ${expiry} 过期（逾期 ${Math.abs(d)} 天）` : `${label}将于 ${expiry} 到期（剩余 ${d} 天，建议提前半年办理${actionLabel}）`,
       });
     }
   };
-  check('中国护照', state.profile.passportExpiry);
-  check('新加坡 DP / 准证', state.profile.dpExpiry);
+  check('中国居民身份证', state.profile.idExpiry, '换发');
+  check('中国护照', state.profile.passportExpiry, '换发');
+  check('新加坡 DP / 准证', state.profile.dpExpiry, '续签');
   return warnings;
 }
 
@@ -938,27 +937,30 @@ function renderDocCard({ title, badgeText, badgeCls = 'badge-neutral', number, m
 
 function renderProfileView() {
   const p = state.profile;
+  const idDays = daysUntil(p.idExpiry);
   const passportDays = daysUntil(p.passportExpiry);
   const dpDays = daysUntil(p.dpExpiry);
 
   const expiryMeta = (expiry, days) => {
-    if (!expiry) return { badge: '未填到期日', cls: 'badge-neutral', cardCls: '', text: '建议填写入到期日以开启 6 个月预警' };
+    if (!expiry) return { badge: '未填到期日', cls: 'badge-neutral', cardCls: '', text: '建议填写到期日以开启 6 个月预警' };
     if (days != null && days <= 60) return { badge: formatCountdown(days, expiry), cls: 'badge-error', cardCls: 'is-error', text: `到期日 ${expiry}` };
     if (days != null && days <= 180) return { badge: formatCountdown(days, expiry), cls: 'badge-warn', cardCls: 'is-warn', text: `到期日 ${expiry}` };
     return { badge: '有效', cls: 'badge-ok', cardCls: '', text: `到期日 ${expiry}（${formatCountdown(days, expiry)}）` };
   };
 
+  const idInfo = expiryMeta(p.idExpiry, idDays);
   const passInfo = expiryMeta(p.passportExpiry, passportDays);
   const dpInfo = expiryMeta(p.dpExpiry, dpDays);
 
   document.getElementById('profileDocsGrid').innerHTML = [
     renderDocCard({
       title: '中国居民身份证',
-      badgeText: p.idNumber ? '已建档' : '待填',
-      badgeCls: p.idNumber ? 'badge-teal' : 'badge-neutral',
+      badgeText: idInfo.badge,
+      badgeCls: idInfo.cls,
+      cardCls: idInfo.cardCls,
       number: p.idNumber,
-      metaLeft: p.name ? `持有人：${p.name}` : '',
-      metaRight: p.birthday ? `出生 ${p.birthday}` : '',
+      metaLeft: idInfo.text,
+      metaRight: '提前 6 个月换发',
     }),
     renderDocCard({
       title: '出生医学证明',
@@ -984,7 +986,7 @@ function renderProfileView() {
       cardCls: dpInfo.cardCls,
       number: p.dpFin,
       metaLeft: dpInfo.text,
-      metaRight: p.prTargetDate ? `PR 目标 ${p.prTargetDate}` : '',
+      metaRight: '提前 6 个月续签',
     }),
   ].join('');
 
@@ -1661,7 +1663,19 @@ function openJournalModal(entryId = '') {
   openModal('journalModal');
 }
 
-function openProfileModal() {
+function openDocsModal() {
+  const p = state.profile;
+  document.getElementById('profIdNumber').value = p.idNumber || '';
+  document.getElementById('profIdExpiry').value = p.idExpiry || '';
+  document.getElementById('profBirthCert').value = p.birthCertNumber || '';
+  document.getElementById('profPassportNumber').value = p.passportNumber || '';
+  document.getElementById('profPassportExpiry').value = p.passportExpiry || '';
+  document.getElementById('profDpFin').value = p.dpFin || '';
+  document.getElementById('profDpExpiry').value = p.dpExpiry || '';
+  openModal('docsModal');
+}
+
+function openBasicModal() {
   const p = state.profile;
   document.getElementById('profName').value = p.name || '';
   document.getElementById('profNickname').value = p.nickname || '';
@@ -1669,23 +1683,27 @@ function openProfileModal() {
   document.getElementById('profCity').value = p.city || '';
   document.getElementById('profSchool').value = p.school || '';
   document.getElementById('profSchoolLevel').value = p.schoolLevel || '';
+  document.getElementById('profPrTarget').value = p.prTargetDate || '';
+  document.getElementById('profNotes').value = p.notes || '';
+  openModal('basicModal');
+}
+
+function openMedProfileModal() {
+  const p = state.profile;
   document.getElementById('profBloodType').value = p.bloodType || '';
   document.getElementById('profAllergy').value = p.allergy || '';
   document.getElementById('profMedAlert').value = p.medicationAlert || '';
   document.getElementById('profPrimaryClinic').value = p.primaryClinic || '';
   document.getElementById('profDentalClinic').value = p.dentalClinic || '';
-  document.getElementById('profIdNumber').value = p.idNumber || '';
-  document.getElementById('profBirthCert').value = p.birthCertNumber || '';
-  document.getElementById('profPassportNumber').value = p.passportNumber || '';
-  document.getElementById('profPassportExpiry').value = p.passportExpiry || '';
-  document.getElementById('profDpFin').value = p.dpFin || '';
-  document.getElementById('profDpExpiry').value = p.dpExpiry || '';
-  document.getElementById('profPrTarget').value = p.prTargetDate || '';
+  openModal('medProfileModal');
+}
+
+function openContactModal() {
+  const p = state.profile;
   document.getElementById('profInsurance').value = p.insuranceInfo || '';
   document.getElementById('profSchoolContact').value = p.schoolContact || '';
   document.getElementById('profEmergencyContact').value = p.emergencyContact || '';
-  document.getElementById('profNotes').value = p.notes || '';
-  openModal('profileModal');
+  openModal('contactModal');
 }
 
 function handleToggleTask(taskId) {
@@ -1780,7 +1798,6 @@ function bindEvents() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  document.getElementById('openSyncBtn')?.addEventListener('click', () => openModal('syncModal'));
   document.getElementById('quickAddBtn')?.addEventListener('click', () => openModal('quickAddModal'));
   document.getElementById('lockBtn')?.addEventListener('click', () => standaloneLock?.());
 
@@ -1821,7 +1838,10 @@ function bindEvents() {
       else if (act === 'new-measure') openMeasureModal();
       else if (act === 'new-medical') openMedicalModal();
       else if (act === 'new-journal') openJournalModal();
-      else if (act === 'edit-profile') openProfileModal();
+      else if (act === 'edit-docs') openDocsModal();
+      else if (act === 'edit-basic') openBasicModal();
+      else if (act === 'edit-medical-profile') openMedProfileModal();
+      else if (act === 'edit-contact') openContactModal();
       else if (act === 'edit-edu-meta') openEduMetaModal();
       else if (act === 'new-school') openSchoolModal();
       return;
@@ -2073,8 +2093,25 @@ function bindEvents() {
     persistAndSync('journal', '已删除成长里程碑');
   });
 
-  // Profile form
-  document.getElementById('profileForm')?.addEventListener('submit', (e) => {
+  // Docs form
+  document.getElementById('docsForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.profile = {
+      ...state.profile,
+      idNumber: document.getElementById('profIdNumber').value.trim(),
+      idExpiry: document.getElementById('profIdExpiry').value.trim(),
+      birthCertNumber: document.getElementById('profBirthCert').value.trim(),
+      passportNumber: document.getElementById('profPassportNumber').value.trim(),
+      passportExpiry: document.getElementById('profPassportExpiry').value.trim(),
+      dpFin: document.getElementById('profDpFin').value.trim(),
+      dpExpiry: document.getElementById('profDpExpiry').value.trim(),
+    };
+    closeModal('docsModal');
+    persistAndSync('profile', '已保存证件信息');
+  });
+
+  // Basic profile form
+  document.getElementById('basicForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     state.profile = {
       ...state.profile,
@@ -2084,25 +2121,39 @@ function bindEvents() {
       city: document.getElementById('profCity').value.trim(),
       school: document.getElementById('profSchool').value.trim(),
       schoolLevel: document.getElementById('profSchoolLevel').value.trim(),
+      prTargetDate: document.getElementById('profPrTarget').value.trim(),
+      notes: document.getElementById('profNotes').value.trim(),
+    };
+    closeModal('basicModal');
+    persistAndSync('profile', '已保存基础信息与就学');
+  });
+
+  // Medical profile form
+  document.getElementById('medProfileForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.profile = {
+      ...state.profile,
       bloodType: document.getElementById('profBloodType').value.trim(),
       allergy: document.getElementById('profAllergy').value.trim(),
       medicationAlert: document.getElementById('profMedAlert').value.trim(),
       primaryClinic: document.getElementById('profPrimaryClinic').value.trim(),
       dentalClinic: document.getElementById('profDentalClinic').value.trim(),
-      idNumber: document.getElementById('profIdNumber').value.trim(),
-      birthCertNumber: document.getElementById('profBirthCert').value.trim(),
-      passportNumber: document.getElementById('profPassportNumber').value.trim(),
-      passportExpiry: document.getElementById('profPassportExpiry').value.trim(),
-      dpFin: document.getElementById('profDpFin').value.trim(),
-      dpExpiry: document.getElementById('profDpExpiry').value.trim(),
-      prTargetDate: document.getElementById('profPrTarget').value.trim(),
+    };
+    closeModal('medProfileModal');
+    persistAndSync('profile', '已保存医疗速查与诊所');
+  });
+
+  // Contact profile form
+  document.getElementById('contactForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.profile = {
+      ...state.profile,
       insuranceInfo: document.getElementById('profInsurance').value.trim(),
       schoolContact: document.getElementById('profSchoolContact').value.trim(),
       emergencyContact: document.getElementById('profEmergencyContact').value.trim(),
-      notes: document.getElementById('profNotes').value.trim(),
     };
-    closeModal('profileModal');
-    persistAndSync('profile', '已保存个人档案与证件信息');
+    closeModal('contactModal');
+    persistAndSync('profile', '已保存保险与紧急联系');
   });
 
   // Education strategy / lease meta form
