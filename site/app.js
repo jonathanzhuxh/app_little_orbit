@@ -1,4 +1,4 @@
-import { clearSession, readSession } from '/family/session.js?v=2';
+import { clearSession, readSession } from '/family/session.js?v=3';
 import { accessPath } from '/family/routes.js?v=1';
 import { deriveFamilyTokenKey, loadFamilyWriteToken, maskWriteToken } from '/family/write-token.js?v=1';
 import {
@@ -7,7 +7,7 @@ import {
   loadSqlJs,
   parseJsonl,
   queryRows,
-} from '/family/family-db.js?v=1';
+} from '/family/family-db.js?v=3';
 import { ageInMonths, describePercentile, renderGrowthChartSvg } from './who-growth.js?v=2';
 import { evaluateVaccinationMatrix } from './vaccine-schedule.js?v=2';
 import { computeEducationMilestones, buildDecisionLights, buildDualCityTimeline } from './education-plan.js?v=2';
@@ -2285,6 +2285,7 @@ async function startStandalone() {
       location.replace(accessPath(APP_ID));
     };
 
+    const sqlPromise = loadSqlJs();
     session = await readSession();
     if (concealed) return;
     if (!session || session.expires <= Date.now()) {
@@ -2304,7 +2305,7 @@ async function startStandalone() {
     }
 
     familyStore = new FamilyGitHubStore(cachedPat, currentMember);
-    sqlJs = await loadSqlJs();
+    sqlJs = await sqlPromise;
     if (concealed) return;
 
     const hasCache = await loadFromCacheFirst();
