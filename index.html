@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-standalone="little-orbit">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="./site/app.css?v=7">
   <link rel="stylesheet" href="/family/family-shell.css?v=1">
   <script type="module" src="./site/app.js?v=9"></script>
+  <link rel="preload" href="/family/vendor/sql-wasm.wasm" as="fetch" crossorigin>
 </head>
 <body class="family-project">
   <section id="authGate" aria-label="Little Orbit 身份验证">
