@@ -81,6 +81,8 @@ let medicalSearch = '';
 let schoolCityFilter = '';
 let taskKindFilter = '';
 let taskSearch = '';
+let returnShCategoryFilter = '';
+let returnShSearch = '';
 let journalSearch = '';
 
 let cachedPat = '';
@@ -231,7 +233,7 @@ function normalizeData(raw) {
     ? raw.tasks.map((t, idx) => ({
         id: String(t?.id || `task-${String(idx + 1).padStart(2, '0')}`),
         title: String(t?.title || '未命名事项').trim(),
-        kind: ['一次性', '周期', '路线图'].includes(t?.kind) ? t.kind : '一次性',
+        kind: ['一次性', '周期', '路线图', '回沪预案'].includes(t?.kind) ? t.kind : '一次性',
         category: String(t?.category || '成长日常').trim(),
         dueDate: String(t?.dueDate || '').trim(),
         recurrence: String(t?.recurrence || '').trim(),
@@ -751,6 +753,7 @@ function persistAndSync(fileKeys, toastMsg = '', toastAction = null) {
 function classifyTask(task) {
   if (task.status === '已完成') return { bucket: 'done', days: null, priority: 99 };
   const days = daysUntil(task.dueDate);
+  if (task.kind === '回沪预案') return { bucket: 'return-sh', days, priority: 5 };
   if (days != null && days < 0) return { bucket: 'overdue', days, priority: 1 };
   if (task.kind === '路线图' && (days == null || days > 120)) return { bucket: 'roadmap', days, priority: 4 };
   if (days == null || days <= 45) return { bucket: 'soon', days, priority: 2 };
@@ -783,7 +786,7 @@ function getDocumentWarnings() {
 function renderOverview() {
   const p = state.profile;
   const ageStr = formatAgeLabel(p.birthday);
-  const openTasks = state.tasks.filter((t) => t.status !== '已完成');
+  const openTasks = state.tasks.filter((t) => t.status !== '已完成' && t.kind !== '回沪预案');
   const classified = openTasks.map((t) => ({ task: t, meta: classifyTask(t) }));
   const overdueCount = classified.filter((x) => x.meta.bucket === 'overdue').length;
   const soonCount = classified.filter((x) => x.meta.bucket === 'soon').length;
@@ -1513,6 +1516,100 @@ function renderTaskCardHtml(task, meta, compact = false) {
   `;
 }
 
+function renderReturnShView() {
+  const p = state.profile;
+  const m = state.education?.meta || DEFAULT_EDUCATION.meta;
+  const milestones = computeEducationMilestones(p.birthday);
+  const allReturnTasks = state.tasks.filter((t) => t.kind === '回沪预案');
+  const openCount = allReturnTasks.filter((t) => t.status !== '已完成').length;
+  const doneCount = allReturnTasks.length - openCount;
+
+  const statsEl = document.getElementById('returnShStats');
+  if (statsEl) {
+    statsEl.textContent = `共 ${allReturnTasks.length} 项回沪预案准备（待准备 ${openCount} 项 · 已就绪 ${doneCount} 项）；平时不计入临期待办红标。`;
+  }
+
+  const summaryEl = document.getElementById('returnShSummaryRow');
+  if (summaryEl) {
+    const shHukou = m.shHukouStatus || '待在「教育升学」补充';
+    const leaseNote = m.shLeaseExpiry ? `租约到期 ${m.shLeaseExpiry}（需提前 3–6 个月腾退）` : '若回沪需提前 3–6 个月通知租客腾退';
+    summaryEl.innerHTML = `
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">预案清单进度</span>
+        <span class="edu-stat-val is-accent">待准备 ${openCount} 项</span>
+        <span class="edu-stat-sub">已就绪 ${doneCount} 项 · 共收录 ${allReturnTasks.length} 项</span>
+      </div>
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">上海退路与租约</span>
+        <span class="edu-stat-val">${escapeHtml(shHukou)}</span>
+        <span class="edu-stat-sub">${escapeHtml(leaseNote)}</span>
+      </div>
+      <div class="edu-stat-card">
+        <span class="edu-stat-label">幼升小最晚撤退死线</span>
+        <span class="edu-stat-val is-warn">${milestones.shP1Year}-03 前</span>
+        <span class="edu-stat-sub">赶 ${milestones.shP1Year}-04–05 上海幼升小登记（9 月入学）</span>
+      </div>
+    `;
+  }
+
+  const catFilters = [
+    { key: '', label: `全部 (${allReturnTasks.length})` },
+    { key: '医疗疫苗', label: '医疗疫苗' },
+    { key: '教育升学', label: '教育升学' },
+    { key: '证件身份', label: '证件身份' },
+    { key: '体检牙视', label: '体检牙视' },
+    { key: '成长日常', label: '成长日常' },
+  ];
+  const filterEl = document.getElementById('returnShCategoryFilters');
+  if (filterEl) {
+    filterEl.innerHTML = catFilters
+      .map(
+        (f) => `<button type="button" class="filter-chip${returnShCategoryFilter === f.key ? ' active' : ''}" data-return-cat-filter="${escapeHtml(f.key)}">${escapeHtml(f.label)}</button>`,
+      )
+      .join('');
+  }
+
+  const q = returnShSearch.trim().toLowerCase();
+  const filtered = allReturnTasks.filter((t) => {
+    if (returnShCategoryFilter && t.category !== returnShCategoryFilter) return false;
+    if (!q) return true;
+    return [t.title, t.category, t.stage, t.note, t.dueDate].join(' ').toLowerCase().includes(q);
+  });
+
+  const pendingItems = filtered
+    .filter((t) => t.status !== '已完成')
+    .map((task) => ({ task, meta: classifyTask(task) }))
+    .sort((a, b) => (a.meta.days ?? 99999) - (b.meta.days ?? 99999));
+  const doneItems = filtered
+    .filter((t) => t.status === '已完成')
+    .map((task) => ({ task, meta: classifyTask(task) }));
+
+  const groups = [
+    { title: '待准备事项（万一决定回上海前须办妥）', items: pendingItems },
+    { title: '已就绪 / 已完成', items: doneItems },
+  ].filter((g) => g.items.length > 0);
+
+  const container = document.getElementById('returnShGroupsContainer');
+  if (!container) return;
+  if (groups.length === 0) {
+    container.innerHTML = '<div class="empty-state">暂无匹配的回沪预案准备项，点击右上角「+ 新增回沪准备项」添加。</div>';
+    return;
+  }
+
+  container.innerHTML = groups
+    .map(
+      (g) => `
+      <section class="task-group">
+        <h2 class="task-group-head">${escapeHtml(g.title)} <span class="group-count">${g.items.length}</span></h2>
+        <div class="task-list">
+          ${g.items.map(({ task, meta }) => renderTaskCardHtml(task, meta, false)).join('')}
+        </div>
+      </section>
+    `,
+    )
+    .join('');
+}
+
 function renderTasksView() {
   const filterKinds = [
     { key: '', label: '全部' },
@@ -1526,17 +1623,19 @@ function renderTasksView() {
     )
     .join('');
 
+  const regularTasks = state.tasks.filter((t) => t.kind !== '回沪预案');
   const q = taskSearch.trim().toLowerCase();
-  const filtered = state.tasks.filter((t) => {
+  const filtered = regularTasks.filter((t) => {
     if (taskKindFilter && t.kind !== taskKindFilter) return false;
     if (!q) return true;
     return [t.title, t.category, t.stage, t.note, t.dueDate].join(' ').toLowerCase().includes(q);
   });
 
-  const openCount = state.tasks.filter((t) => t.status !== '已完成').length;
-  const recurCount = state.tasks.filter((t) => t.kind === '周期').length;
-  const roadmapCount = state.tasks.filter((t) => t.kind === '路线图').length;
-  document.getElementById('tasksStats').textContent = `待办 ${openCount} 项 · 周期任务 ${recurCount} 项 · 远期路线图 ${roadmapCount} 项`;
+  const openCount = regularTasks.filter((t) => t.status !== '已完成').length;
+  const recurCount = regularTasks.filter((t) => t.kind === '周期').length;
+  const roadmapCount = regularTasks.filter((t) => t.kind === '路线图').length;
+  const returnCount = state.tasks.filter((t) => t.kind === '回沪预案' && t.status !== '已完成').length;
+  document.getElementById('tasksStats').textContent = `待办 ${openCount} 项 · 周期任务 ${recurCount} 项 · 远期路线图 ${roadmapCount} 项${returnCount ? `（另含 ${returnCount} 项回沪预案在「回沪预案」页）` : ''}`;
 
   const groups = [
     { key: 'overdue', title: '已逾期（优先处理）', items: [] },
@@ -1549,7 +1648,8 @@ function renderTasksView() {
 
   for (const task of filtered) {
     const meta = classifyTask(task);
-    groupMap.get(meta.bucket).items.push({ task, meta });
+    const targetGroup = groupMap.get(meta.bucket);
+    if (targetGroup) targetGroup.items.push({ task, meta });
   }
   for (const g of groups) {
     g.items.sort((a, b) => (a.meta.days ?? 99999) - (b.meta.days ?? 99999));
@@ -1583,6 +1683,7 @@ function renderAll() {
   renderGrowthView();
   renderVaccinesView();
   renderEducationView();
+  renderReturnShView();
   renderJournalView();
   renderTasksView();
 }
@@ -1603,26 +1704,36 @@ function switchTab(tab) {
   });
 }
 
+function syncModalBodyLock() {
+  document.body.classList.toggle('modal-open', Boolean(document.querySelector('.modal-backdrop:not(.hidden)')));
+}
+
 function openModal(id) {
   document.getElementById(id)?.classList.remove('hidden');
+  syncModalBodyLock();
 }
 
 function closeModal(id) {
   document.getElementById(id)?.classList.add('hidden');
+  syncModalBodyLock();
 }
 
-function openTaskModal(taskId = '') {
+function openTaskModal(taskId = '', preset = null) {
   const existing = taskId ? state.tasks.find((t) => t.id === taskId) : null;
-  document.getElementById('taskModalTitle').textContent = existing ? '编辑待办' : '新增待办';
+  const kind = existing?.kind || preset?.kind || '一次性';
+  const isReturnPlan = kind === '回沪预案';
+  document.getElementById('taskModalTitle').textContent = existing
+    ? (isReturnPlan ? '编辑回沪准备项' : '编辑待办')
+    : (isReturnPlan ? '新增回沪准备项' : '新增待办');
   document.getElementById('taskEditId').value = existing?.id || '';
-  document.getElementById('taskTitle').value = existing?.title || '';
-  document.getElementById('taskKind').value = existing?.kind || '一次性';
-  document.getElementById('taskCategory').value = existing?.category || '医疗疫苗';
-  document.getElementById('taskDueDate').value = existing?.dueDate || '';
+  document.getElementById('taskTitle').value = existing?.title || preset?.title || '';
+  document.getElementById('taskKind').value = kind;
+  document.getElementById('taskCategory').value = existing?.category || preset?.category || '医疗疫苗';
+  document.getElementById('taskDueDate').value = existing?.dueDate || preset?.dueDate || '';
   document.getElementById('taskRecurrence').value = existing?.recurrence || '';
-  document.getElementById('taskStage').value = existing?.stage || '近期';
+  document.getElementById('taskStage').value = existing?.stage || preset?.stage || (isReturnPlan ? '回沪前必办' : '近期');
   document.getElementById('taskStatus').value = existing?.status || '待办';
-  document.getElementById('taskNote').value = existing?.note || '';
+  document.getElementById('taskNote').value = existing?.note || preset?.note || '';
   document.getElementById('deleteTaskBtn').classList.toggle('hidden', !existing);
   openModal('taskModal');
 }
@@ -1801,6 +1912,11 @@ function bindEvents() {
   document.getElementById('quickAddBtn')?.addEventListener('click', () => openModal('quickAddModal'));
   document.getElementById('lockBtn')?.addEventListener('click', () => standaloneLock?.());
 
+  let backdropPointerDownId = '';
+  orbitApp.addEventListener('pointerdown', (e) => {
+    backdropPointerDownId = e.target.classList?.contains('modal-backdrop') ? e.target.id : '';
+  });
+
   orbitApp.addEventListener('click', async (e) => {
     const closeBtn = e.target.closest('[data-close-modal]');
     if (closeBtn) {
@@ -1808,9 +1924,16 @@ function bindEvents() {
       return;
     }
     if (e.target.classList.contains('modal-backdrop')) {
-      e.target.classList.add('hidden');
+      const clickedId = e.target.id;
+      const startedOnSameBackdrop = clickedId && clickedId === backdropPointerDownId;
+      backdropPointerDownId = '';
+      // Form editing modals require explicit 取消 / ✕ to avoid accidental loss during typing or mobile scrolling.
+      if (clickedId === 'quickAddModal' && startedOnSameBackdrop) {
+        closeModal('quickAddModal');
+      }
       return;
     }
+    backdropPointerDownId = '';
 
     const copyBtn = e.target.closest('[data-copy-text]');
     if (copyBtn) {
@@ -1835,6 +1958,7 @@ function bindEvents() {
     if (actionBtn) {
       const act = actionBtn.dataset.action;
       if (act === 'new-task') openTaskModal();
+      else if (act === 'new-return-task') openTaskModal('', { kind: '回沪预案', stage: '回沪前必办', category: '医疗疫苗' });
       else if (act === 'new-measure') openMeasureModal();
       else if (act === 'new-medical') openMedicalModal();
       else if (act === 'new-journal') openJournalModal();
@@ -1852,6 +1976,7 @@ function bindEvents() {
       closeModal('quickAddModal');
       const target = quickBtn.dataset.quickOpen;
       if (target === 'task') openTaskModal();
+      else if (target === 'return-task') openTaskModal('', { kind: '回沪预案', stage: '回沪前必办', category: '医疗疫苗' });
       else if (target === 'measure') openMeasureModal();
       else if (target === 'medical') openMedicalModal();
       else if (target === 'school') openSchoolModal();
@@ -1890,6 +2015,13 @@ function bindEvents() {
     if (schoolFilterBtn) {
       schoolCityFilter = schoolFilterBtn.dataset.schoolFilter;
       renderEducationView();
+      return;
+    }
+
+    const returnCatBtn = e.target.closest('[data-return-cat-filter]');
+    if (returnCatBtn) {
+      returnShCategoryFilter = returnCatBtn.dataset.returnCatFilter;
+      renderReturnShView();
       return;
     }
 
@@ -1937,8 +2069,12 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+    if (e.key !== 'Escape' || e.isComposing) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const quickModal = document.getElementById('quickAddModal');
+    if (quickModal && !quickModal.classList.contains('hidden')) {
+      closeModal('quickAddModal');
     }
   });
 
@@ -1949,6 +2085,10 @@ function bindEvents() {
   document.getElementById('taskSearchInput')?.addEventListener('input', (e) => {
     taskSearch = e.target.value;
     renderTasksView();
+  });
+  document.getElementById('returnShSearchInput')?.addEventListener('input', (e) => {
+    returnShSearch = e.target.value;
+    renderReturnShView();
   });
   document.getElementById('journalSearchInput')?.addEventListener('input', (e) => {
     journalSearch = e.target.value;
@@ -2319,7 +2459,16 @@ async function startStandalone() {
     } else {
       await syncFromRemote({ silent: true });
     }
-    timer = setTimeout(standaloneLock, Math.max(0, session.expires - Date.now()));
+    const scheduleLock = () => {
+      const remaining = session.expires - Date.now();
+      if (remaining <= 0) {
+        if (!concealed) standaloneLock();
+        return;
+      }
+      // Cap delay to <= 24h to avoid 32-bit signed int overflow on 30-day trusted sessions.
+      timer = setTimeout(scheduleLock, Math.min(remaining, 24 * 60 * 60 * 1000));
+    };
+    scheduleLock();
   } catch (err) {
     if (!concealed) showError(err?.message || '无法加载成长档案数据库，请检查家庭登录状态与回写令牌。');
   } finally {

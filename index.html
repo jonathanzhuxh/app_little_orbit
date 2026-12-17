@@ -19,9 +19,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=2">
   <link rel="shortcut icon" href="assets/favicon.ico?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=2">
-  <link rel="stylesheet" href="./site/app.css?v=7">
+  <link rel="stylesheet" href="./site/app.css?v=8">
   <link rel="stylesheet" href="/family/family-shell.css?v=1">
-  <script type="module" src="./site/app.js?v=9"></script>
+  <script type="module" src="./site/app.js?v=10"></script>
   <link rel="preload" href="/family/vendor/sql-wasm.wasm" as="fetch" crossorigin>
 </head>
 <body class="family-project">
@@ -71,6 +71,7 @@
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="growth">身高体重</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="vaccines">疫苗接种 <span class="tab-badge tab-badge-warn hidden" id="vaccineActionBadge">0</span></button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="education">教育升学</button>
+          <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="return-sh">回沪预案</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="journal">成长日志</button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="tasks">待办事项 <span class="tab-badge hidden" id="urgentTaskBadge">0</span></button>
           <button type="button" class="subnav-tab" role="tab" aria-selected="false" data-tab="archive">档案管理</button>
@@ -315,6 +316,35 @@
         </section>
       </section>
 
+      <!-- 视图 5.5：回沪预案（万一必须回上海时的准备清单） -->
+      <section class="view-section hidden" id="view-return-sh" aria-label="回沪预案">
+        <header class="section-head">
+          <div>
+            <h1 class="section-title">回沪预案 · 撤退准备清单</h1>
+            <p class="section-subtitle" id="returnShStats">万一最终决定回上海时必须提前办妥的医疗、学籍、证件与房屋事项；平时不计入临期待办红标，需要时按清单逐项执行。</p>
+          </div>
+          <div class="card-head-actions">
+            <button type="button" class="btn-secondary" data-goto="education">双城时间表 →</button>
+            <button type="button" class="btn-primary" data-action="new-return-task">+ 新增回沪准备项</button>
+          </div>
+        </header>
+
+        <div class="growth-kpi-row" id="returnShSummaryRow"></div>
+
+        <div class="toolbar-row">
+          <div class="filter-group" id="returnShCategoryFilters" aria-label="按分类筛选回沪预案"></div>
+          <label class="search-box" for="returnShSearchInput">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="returnShSearchInput" placeholder="搜索回沪准备项、材料或备注…" aria-label="搜索回沪预案" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="returnShGroupsContainer" class="task-groups"></div>
+      </section>
+
       <!-- 视图 6：成长日志（仅里程碑事件） -->
       <section class="view-section hidden" id="view-journal" aria-label="成长日志">
         <header class="section-head">
@@ -432,6 +462,10 @@
             <strong>新增待办 / 计划</strong>
             <span>一次性事项、周期复查或远期路线图</span>
           </button>
+          <button type="button" class="quick-pick-btn" data-quick-open="return-task">
+            <strong>新增回沪预案准备项</strong>
+            <span>万一必须回上海时需提前办理的医疗、证件或学籍事项</span>
+          </button>
         </div>
       </div>
     </div>
@@ -456,6 +490,7 @@
                 <option value="一次性">一次性待办</option>
                 <option value="周期">周期性复发</option>
                 <option value="路线图">远期路线图</option>
+                <option value="回沪预案">回沪预案（万一回上海需准备）</option>
               </select>
             </label>
             <label class="field-label">
